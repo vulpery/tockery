@@ -1,6 +1,9 @@
 import { z } from 'zod';
 
-const connectionSchema = z.object({ server: z.string(), apiKey: z.string() });
+const connectionSchema = z.union([
+  z.object({ server: z.string(), clientId: z.string() }),
+  z.object({ server: z.string(), apiKey: z.string() }),
+]);
 const profileSchema = z.object({ user: z.string(), employee: z.string(), name: z.string(), company: z.string() });
 const projectSchema = z.object({ id: z.string(), name: z.string(), customer: z.string().default('') });
 const fieldsSchema = z.object({ project: z.string(), activity: z.string(), description: z.string() });
@@ -11,7 +14,7 @@ export const entrySchema = fieldsSchema.extend({
   remote: remoteSchema.optional(), error: z.string().optional(),
 });
 export const stateSchema = z.object({
-  version: z.literal(1), connection: connectionSchema.nullable(), profile: profileSchema.nullable(),
+  version: z.literal(1), browserClients: z.record(z.string(), z.string()).default({}), connection: connectionSchema.nullable(), profile: profileSchema.nullable(),
   projects: z.array(projectSchema), activities: z.array(z.string()), entries: z.array(entrySchema),
   timer: fieldsSchema.extend({ start: z.number().finite(), scope: z.string() }).nullable(),
   draft: fieldsSchema, recentProjects: z.array(z.string()),
@@ -26,7 +29,7 @@ export type Entry = z.infer<typeof entrySchema>;
 export const localProjects: Project[] = [{ id: 'local-tockery', name: 'Tockery', customer: 'Vulpery' }, { id: 'local-intern', name: 'Internes', customer: 'Vulpery' }];
 export const localActivities = ['Entwicklung', 'Konzeption', 'Besprechung', 'Organisation'];
 export function initialState(): AppState {
-  return { version: 1, connection: null, profile: null, projects: localProjects, activities: localActivities,
+  return { version: 1, browserClients: {}, connection: null, profile: null, projects: localProjects, activities: localActivities,
     entries: [], timer: null, draft: { project: '', activity: 'Entwicklung', description: '' }, recentProjects: [],
     theme: 'light', timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'Europe/Berlin', lastSync: null };
 }
