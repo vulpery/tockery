@@ -2,7 +2,7 @@ import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { ChevronLeft, ChevronRight, Play, Plus, Square } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-import { discardTimer, setFields } from '../actions';
+import { discardTimer, setFields, toggleProjectFavorite } from '../actions';
 import type { ViewProps } from '../App';
 import { EntryList } from '../components/EntryList';
 import { ActivitySelect, ProjectPicker } from '../components/ProjectPicker';
@@ -43,7 +43,8 @@ export function Tracker(props: ViewProps & { toggle: () => void }) {
     <section className={`timer ${timer ? 'on' : ''}`} aria-label="Timer">
       <Description value={fields.description} onCommit={description => run(() => setFields({ description }))} onEnter={() => { if (!timer) toggle(); }} />
       <div className="timer-row">
-        <ProjectPicker projects={state.projects} recent={state.recentProjects} value={fields.project} onChange={project => run(() => setFields({ project }))} />
+        <ProjectPicker state={state} value={fields.project} onChange={project => run(() => setFields({ project }))}
+          onToggleFavorite={project => run(() => toggleProjectFavorite(project))} />
         <ActivitySelect activities={state.activities} value={fields.activity} onChange={activity => run(() => setFields({ activity }))} />
         <output aria-label="Laufzeit">{duration(timer ? now - timer.start : 0, true)}</output>
         <Button variant={timer ? "destructive" : "default"} className="go" onClick={toggle}>{timer ? <><Square size={16} fill="currentColor" />Stoppen</> : <><Play size={16} fill="currentColor" />Starten</>}</Button>

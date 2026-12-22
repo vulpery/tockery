@@ -18,6 +18,7 @@ export const stateSchema = z.object({
   projects: z.array(projectSchema), activities: z.array(z.string()), entries: z.array(entrySchema),
   timer: fieldsSchema.extend({ start: z.number().finite(), scope: z.string() }).nullable(),
   draft: fieldsSchema, recentProjects: z.array(z.string()),
+  favoriteProjects: z.record(z.string(), z.array(z.string())).default({}),
   theme: z.enum(['light', 'dark', 'system']), timezone: z.string(), lastSync: z.number().nullable(),
 });
 export type AppState = z.infer<typeof stateSchema>;
@@ -30,7 +31,7 @@ export const localProjects: Project[] = [{ id: 'local-tockery', name: 'Tockery',
 export const localActivities = ['Entwicklung', 'Konzeption', 'Besprechung', 'Organisation'];
 export function initialState(): AppState {
   return { version: 1, browserClients: {}, connection: null, profile: null, projects: localProjects, activities: localActivities,
-    entries: [], timer: null, draft: { project: '', activity: 'Entwicklung', description: '' }, recentProjects: [],
+    entries: [], timer: null, draft: { project: '', activity: 'Entwicklung', description: '' }, recentProjects: [], favoriteProjects: {},
     theme: 'light', timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'Europe/Berlin', lastSync: null };
 }
 export function scopeOf(s: AppState): string { return s.connection && s.profile ? `${s.connection.server}|${s.profile.user}` : 'local'; }

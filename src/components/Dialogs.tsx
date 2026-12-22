@@ -6,7 +6,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { useState, type FormEvent, type ReactNode } from 'react';
-import { errorText, saveEntry, stopTimer, type Times } from '../actions';
+import { errorText, saveEntry, stopTimer, toggleProjectFavorite, type Times } from '../actions';
 import { dateInput, dayKey, duration, type AppState, type Entry, type Fields } from '../model';
 import { ActivitySelect, ProjectPicker } from './ProjectPicker';
 
@@ -61,7 +61,8 @@ export function EntryDialog({ state, request, onClose, onSaved }: { state: AppSt
     <Label htmlFor="f-text">Beschreibung</Label>
     <Textarea id="f-text" autoFocus rows={2} value={fields.description} onChange={e => setFields({ ...fields, description: e.target.value })} />
     <div className="grid2">
-      <div><Label htmlFor="f-project">Projekt</Label><ProjectPicker id="f-project" projects={state.projects} recent={state.recentProjects} value={fields.project} onChange={project => setFields({ ...fields, project })} /></div>
+      <div><Label htmlFor="f-project">Projekt</Label><ProjectPicker id="f-project" state={state} value={fields.project} onChange={project => setFields({ ...fields, project })}
+        onToggleFavorite={project => { void toggleProjectFavorite(project).catch(err => setError(errorText(err))); }} /></div>
       <div><Label htmlFor="f-activity">Tätigkeit</Label><ActivitySelect id="f-activity" activities={state.activities} value={fields.activity} onChange={activity => setFields({ ...fields, activity })} /></div>
     </div>
     <div className="grid3">
