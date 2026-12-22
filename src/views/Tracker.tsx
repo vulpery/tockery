@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from 'react';
 import { discardTimer, setFields, toggleProjectFavorite } from '../actions';
 import type { ViewProps } from '../App';
 import { EntryList } from '../components/EntryList';
+import { TaskPicker } from '../components/TaskPicker';
 import { ActivitySelect, ProjectPicker } from '../components/ProjectPicker';
 import { dateInput, dayBounds, dayKey, duration, entriesOf, inRange, shiftDay, totalFor } from '../model';
 
@@ -49,6 +50,9 @@ export function Tracker(props: ViewProps & { toggle: () => void }) {
         <output aria-label="Laufzeit">{duration(timer ? now - timer.start : 0, true)}</output>
         <Button variant={timer ? "destructive" : "default"} className="go" onClick={toggle}>{timer ? <><Square size={16} fill="currentColor" />Stoppen</> : <><Play size={16} fill="currentColor" />Starten</>}</Button>
       </div>
+      {state.connection && fields.project && <div className="mt-3 max-w-sm">
+        <TaskPicker state={state} project={fields.project} value={fields.task} onChange={task => run(() => setFields({ task }))} />
+      </div>}
       {timer && <p className="since">Läuft seit {dayKey(timer.start) !== today && `${new Date(timer.start).toLocaleDateString('de-DE')}, `}{dateInput(timer.start).slice(11, 16)} Uhr
         <Button variant="outline" className="link" onClick={() => confirm({ title: 'Timer verwerfen?', text: 'Die laufende Zeit wird nicht gespeichert.', action: 'Verwerfen', run: () => run(discardTimer) })}>Verwerfen</Button></p>}
     </section>

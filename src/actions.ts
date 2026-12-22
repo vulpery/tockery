@@ -5,7 +5,7 @@ import { native, store } from './store';
 
 export type Times = { start: number; end: number };
 const second = (ms: number) => Math.floor(ms / 1000) * 1000;
-const fieldsOf = ({ project, activity, description }: Fields): Fields => ({ project, activity, description });
+const fieldsOf = ({ project, activity, description, task }: Fields): Fields => ({ project, activity, description, task });
 const recent = (s: AppState, project: string) => [project, ...s.recentProjects.filter(p => p !== project)].slice(0, 8);
 export const errorText = (error: unknown) => error instanceof Error ? error.message : String(error);
 
@@ -36,7 +36,12 @@ export function toggleProjectFavorite(project: string) {
 }
 
 export function setFields(patch: Partial<Fields>) {
-  return store.update(s => s.timer ? { ...s, timer: { ...s.timer, ...patch } } : { ...s, draft: { ...s.draft, ...patch } });
+  return store.update(s => {
+    const current = s.timer ?? s.draft;
+    const updated = { ...current, ...patch };
+    if (patch.project !== undefined && patch.project !== current.project) updated.task = undefined;
+    return s.timer ? { ...s, timer: { ...s.timer, ...updated } } : { ...s, draft: updated };
+  });
 }
 export function startTimer(fields?: Fields) {
   return store.update(s => {

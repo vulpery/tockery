@@ -27,7 +27,7 @@ export function EntryList({ entries, state, run, edit, confirm }: { entries: Ent
     const stuck = entry.status === 'conflict' || entry.status === 'uncertain';
     return <li key={entry.id}>
       <i className="dot" style={{ background: projectColor(entry.project) }} />
-      <div className="what"><strong>{name}</strong><span>{project?.name ?? (entry.project || 'Ohne Projekt')} · {entry.activity}</span></div>
+      <div className="what"><strong>{name}</strong><span>{project?.name ?? (entry.project || 'Ohne Projekt')} · {entry.activity}{entry.task && ` · ${entry.task}`}</span></div>
       <Badge variant="secondary" className={tones[tone]}>{status}</Badge>
       <span className="range">{clock(entry.start)} – {clock(entry.end)}{dayKey(entry.start) !== dayKey(entry.end) && <sup title="Endet an einem späteren Tag">+1</sup>}</span>
       <b className="time">{duration(entry.end - entry.start)}</b>

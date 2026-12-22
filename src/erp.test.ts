@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { initialState, scopeOf, type AppState, type Entry } from './model';
-import { syncWorkspace, type Timesheet, type Transport } from './erp';
+import { listProjectTasks, syncWorkspace, type Timesheet, type Transport } from './erp';
 
 const mock = vi.hoisted(() => ({ state: null as unknown as AppState }));
 vi.mock('./store', () => ({
@@ -20,6 +20,10 @@ describe('ERPNext sync', () => {
   const api: Transport = async <T>(_connection: unknown, method: string, path: string, data: unknown): Promise<T> => {
     const payload = data as Record<string, unknown>;
     if (path.endsWith('get_logged_user')) return 'anna@example.test' as T;
+    if (path.endsWith('get_list') && payload.doctype === 'Task') {
+      expect(payload.filters).toContainEqual(['project', '=', 'PRJ-01']);
+      return [{ name: 'TASK-1', subject: 'Angebot erstellen' }] as T;
+    }
     if (path.endsWith('get_list')) return (doc ? [{ name: doc.name }] : []) as T;
     if (path.endsWith('client.get') && doc) return structuredClone(doc) as T;
     if (path === 'api/resource/Timesheet' && method === 'POST') {
@@ -34,7 +38,11 @@ describe('ERPNext sync', () => {
       if (loseResponse) throw new Error('Verbindung abgebrochen');
       return structuredClone(doc) as T;
     }
-    if (path.endsWith('client.save')) { updates++; return payload.doc as T; }
+    if (path.endsWith('client.save')) {
+      updates++;
+      doc = { ...(payload.doc as Timesheet), modified: 'v2' };
+      return structuredClone(doc) as T;
+    }
     throw new Error(`Unexpected request ${method} ${path}`);
   };
   beforeEach(() => {
@@ -49,6 +57,20 @@ describe('ERPNext sync', () => {
     loseResponse = false;
     rejectCreate = false;
   });
+  it('lists tasks for the chosen project and syncs selecting and removing a task', async () => {
+    const tasks = await listProjectTasks(mock.state.connection!, entry.project, api);
+    expect(tasks).toEqual([{ name: 'TASK-1', subject: 'Angebot erstellen' }]);
+    mock.state.entries[0] = { ...entry, task: tasks[0].name };
+    await syncWorkspace(api);
+    expect(doc?.time_logs[0].task).toBe('TASK-1');
+    expect(mock.state.entries[0]).toMatchObject({ task: 'TASK-1', status: 'synced' });
+
+    mock.state.entries[0] = { ...mock.state.entries[0], task: undefined, status: 'pending' };
+    await syncWorkspace(api);
+    expect(doc?.time_logs[0].task).toBeNull();
+    expect(mock.state.entries[0].task).toBeUndefined();
+  });
+
   it('recovers a lost POST response without duplicating entries', async () => {
     loseResponse = true;
     await syncWorkspace(api);

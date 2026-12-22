@@ -1,5 +1,5 @@
 import { beforeEach, expect, test, vi } from 'vitest';
-import { deleteEntry, retryEntry, saveEntry, startTimer, stopTimer } from './actions';
+import { deleteEntry, retryEntry, saveEntry, setFields, startTimer, stopTimer } from './actions';
 import { marker, syncWorkspace, type Transport } from './erp';
 import { initialState, type AppState } from './model';
 import { store } from './store';
@@ -97,4 +97,14 @@ test('a timesheet deleted in ERPNext does not block sync', async () => {
   await syncWorkspace(erp.api);
   expect(store.get().entries).toHaveLength(0);
   expect(store.get().lastSync).not.toBeNull();
+});
+
+test('switching projects clears the task, even with a running timer', async () => {
+  await startTimer({ ...fields, task: 'TASK-1' });
+  await store.load();
+  expect(store.get().timer?.task).toBe('TASK-1');
+  await setFields({ project: 'P1' });
+  expect(store.get().timer?.task).toBe('TASK-1');
+  await setFields({ project: 'P2' });
+  expect(store.get().timer?.task).toBeUndefined();
 });

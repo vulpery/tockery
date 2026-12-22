@@ -2,7 +2,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { type AppState, type Connection, type Entry, type Profile, type Project, fromServerTime, toServerTime, scopeOf } from './model';
 import { store } from './store';
 
-type Row = { name: string; project?: string; activity_type?: string; description?: string; from_time: string; to_time: string; [key: string]: unknown };
+type Row = { name: string; project?: string; task?: string | null; activity_type?: string; description?: string; from_time: string; to_time: string; [key: string]: unknown };
 export type Timesheet = { name: string; modified: string; docstatus: number; owner: string; employee: string; time_logs: Row[]; note?: string; workflow_state?: string; [key: string]: unknown };
 type Response<T> = { message?: T; data?: T };
 export type Transport = <T>(connection: Connection, method: string, path: string, payload: unknown) => Promise<T>;
@@ -19,6 +19,14 @@ export async function listAll<T>(connection: Connection, doctype: string, fields
     if (page.length < 100) return result;
   }
 }
+export async function listProjectTasks(connection: Connection, project: string, api: Transport = transport) {
+  return listAll<{ name: string; subject: string }>(
+    connection, 'Task', ['name', 'subject'],
+    [['project', '=', project], ['is_group', '=', 0], ['status', '!=', 'Cancelled']],
+    api,
+  );
+}
+
 export async function bootstrap(connection: Connection, api: Transport = transport): Promise<{ profile: Profile; projects: Project[]; activities: string[] }> {
   const user = await api<string>(connection, 'GET', 'api/method/frappe.auth.get_logged_user', {});
   if (!user || user === 'Guest') throw new Error('Keine gültige ERPNext-Anmeldung.');
@@ -35,7 +43,7 @@ function rowPayload(entry: Entry, timezone: string) {
   // Do not guess billability or send any billing/cost rates. ERPNext sets defaults.
   const start = toServerTime(entry.start, timezone), end = toServerTime(entry.end, timezone);
   if (fromServerTime(start, timezone) >= fromServerTime(end, timezone)) throw new Error('Dieser Zeitraum kann in der ERPNext-Zeitzone nicht eindeutig gespeichert werden.');
-  return { project: entry.project, activity_type: entry.activity, description: entry.description, from_time: start, to_time: end };
+  return { project: entry.project, task: entry.task || null, activity_type: entry.activity, description: entry.description, from_time: start, to_time: end };
 }
 export function createPayload(entry: Entry, profile: Profile, timezone: string) {
   return { doctype: 'Timesheet', employee: profile.employee, company: profile.company, note: marker(entry.id), time_logs: [rowPayload(entry, timezone)] };
@@ -45,7 +53,7 @@ export function checkWritable(doc: Timesheet, entry: Entry, profile: Profile): v
   if (entry.remote && doc.modified !== entry.remote.modified) throw new Error('Konflikt: Der Timesheet wurde inzwischen in ERPNext geändert. Bitte den Serverstand übernehmen.');
 }
 function remoteEntry(doc: Timesheet, row: Row, scope: string, timezone: string, id: string): Entry {
-  return { id, scope, project: row.project ?? '', activity: row.activity_type ?? '', description: row.description ?? '',
+  return { id, scope, project: row.project ?? '', task: row.task || undefined, activity: row.activity_type ?? '', description: row.description ?? '',
     start: fromServerTime(row.from_time, timezone), end: fromServerTime(row.to_time, timezone), status: 'synced',
     remote: { name: doc.name, row: row.name, modified: doc.modified, docstatus: doc.docstatus, owner: doc.owner, workflow: doc.workflow_state } };
 }

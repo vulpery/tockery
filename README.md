@@ -24,6 +24,8 @@ Für die Administration gibt es zwei Möglichkeiten, die Domain-Anmeldung bereit
 
 Der lokale Port 49167 muss während der Browser-Anmeldung frei sein. ERPNext erfordert genau einen aktiven und lesbaren Employee mit passender Benutzerzuordnung sowie Zugriff auf Project, Activity Type und Timesheet. Bestehende API-Key-Verbindungen funktionieren weiter. Um sie umzustellen, die Verbindung trennen und mit demselben Benutzer im Browser anmelden. Lokal erfasste Zeiten und serverbezogene Zeiten bleiben in getrennten Arbeitsbereichen.
 
+Im Tracker und beim Nachtragen kannst du bei verbundenem ERPNext unter **Aufgabe** eine lesbare Aufgabe des gewählten Projekts verknüpfen. Dafür benötigt der ERPNext-Benutzer Zugriff auf Task. Die Angabe ist optional. [ERPNext-Timesheets](https://docs.frappe.io/erpnext/timesheets)
+
 Tockery synchronisiert automatisch nach Änderungen, beim Start und in regelmäßigen Abständen. Ein neuer Eintrag ergibt einen Timesheet-Entwurf mit einer Zeitzeile. Die App lädt zugängliche Zeiten des Mitarbeiters aus den letzten 90 Tagen und aktualisiert bereits bekannte Timesheets. Bearbeiten und Löschen sind auf eigene Entwürfe begrenzt. ERPNext prüft die Berechtigungen und führt den Freigabeworkflow aus.
 
 Die App übernimmt die ERPNext-Vorgaben für Abrechenbarkeit. Im ERPNext-Standard sind neue Zeitzeilen standardmäßig nicht abrechenbar. Abrechenbare Zeiten können in ERPNext markiert werden oder durch bestehende serverseitige Regeln gesetzt werden. ERPNext ermittelt die Abrechnungs- und Kostensätze. [ERPNext-Zeitzeile](https://github.com/frappe/erpnext/blob/version-15/erpnext/projects/doctype/timesheet_detail/timesheet_detail.json)
