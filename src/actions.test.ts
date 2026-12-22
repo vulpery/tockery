@@ -1,15 +1,44 @@
 import { beforeEach, expect, test, vi } from 'vitest';
-import { saveEntry, startTimer, stopTimer } from './actions';
+import { deleteEntry, retryEntry, saveEntry, startTimer, stopTimer } from './actions';
+import { marker, syncWorkspace, type Transport } from './erp';
 import { initialState, type AppState } from './model';
 import { store } from './store';
 
 const fields = { project: 'P1', activity: 'Dev', description: 'Test' };
 const hour = 3600000;
 const base = Math.floor(Date.now() / 1000) * 1000 - 10 * hour;
+const connected: Partial<AppState> = { timezone: 'UTC', connection: { server: 'https://erp.test', apiKey: 'k' }, profile: { user: 'u', employee: 'E1', name: 'U', company: 'C' } };
+
 async function reset(patch: Partial<AppState> = {}) {
   const data = new Map([['tockery.workspace.v1', JSON.stringify({ ...initialState(), projects: [{ id: 'P1', name: 'Projekt', customer: '' }], activities: ['Dev'], ...patch })]]);
   vi.stubGlobal('localStorage', { getItem: (k: string) => data.get(k) ?? null, setItem: (k: string, v: string) => { data.set(k, v); } });
   await store.load();
+}
+/** Minimal in-memory ERPNext. */
+function server() {
+  const docs = new Map<string, any>();
+  const calls: string[] = [];
+  let loseResponse = false;
+  const api = (async (_c: unknown, method: string, path: string, payload: any) => {
+    calls.push(`${method} ${path}`);
+    if (path.endsWith('get_logged_user')) return 'u';
+    if (path.endsWith('get_list')) {
+      const note = payload.filters.find((f: string[]) => f[0] === 'note')?.[2].replace(/%/g, '');
+      return [...docs.values()].filter(d => !note || d.note.includes(note)).map(d => ({ name: d.name }));
+    }
+    if (path.endsWith('client.get')) {
+      if (!docs.has(payload.name)) throw 'ERPNext HTTP 404 (DoesNotExistError): weg';
+      return structuredClone(docs.get(payload.name));
+    }
+    if (method === 'DELETE') { docs.delete(decodeURIComponent(path.split('/').pop()!)); return 'ok'; }
+    const source = path.endsWith('client.save') ? payload.doc : payload;
+    const name = source.name ?? `TS-${docs.size + 1}`;
+    const doc = { docstatus: 0, owner: 'u', ...source, name, modified: String(calls.length), time_logs: source.time_logs.map((r: any, i: number) => ({ name: `r${i}`, ...r })) };
+    docs.set(name, doc);
+    if (loseResponse) { loseResponse = false; throw 'ERPNext ist nicht erreichbar.'; }
+    return structuredClone(doc);
+  }) as Transport;
+  return { api, docs, calls, loseNext: () => { loseResponse = true; } };
 }
 beforeEach(() => reset());
 
@@ -30,4 +59,42 @@ test('rejects a missing project and overlaps', async () => {
 test('manual entries may not overlap the running timer', async () => {
   await reset({ timer: { ...fields, start: base, scope: 'local' } });
   await expect(saveEntry(fields, { start: base, end: base + hour })).rejects.toThrow('laufenden Timer');
+});
+test('creates, updates and deletes in ERPNext', async () => {
+  await reset(connected);
+  const erp = server();
+  await saveEntry(fields, { start: base, end: base + hour });
+  const { id } = store.get().entries[0];
+  await syncWorkspace(erp.api);
+  expect(store.get().entries).toMatchObject([{ id, status: 'synced', start: base, end: base + hour }]);
+  expect([...erp.docs.values()][0].note).toBe(marker(id));
+  await saveEntry({ ...fields, description: 'Neu' }, { start: base, end: base + hour }, id);
+  await syncWorkspace(erp.api);
+  expect([...erp.docs.values()][0].time_logs[0].description).toBe('Neu');
+  await deleteEntry(id);
+  await syncWorkspace(erp.api);
+  expect(erp.docs.size).toBe(0);
+  expect(store.get().entries).toHaveLength(0);
+});
+test('a lost response never creates a duplicate', async () => {
+  await reset(connected);
+  const erp = server();
+  await saveEntry(fields, { start: base, end: base + hour });
+  erp.loseNext();
+  await syncWorkspace(erp.api);
+  expect(store.get().entries).toMatchObject([{ status: 'uncertain' }]);
+  await retryEntry(store.get().entries[0].id);
+  await syncWorkspace(erp.api);
+  expect(erp.calls.filter(c => c === 'POST api/resource/Timesheet')).toHaveLength(1);
+  expect(store.get().entries).toMatchObject([{ status: 'synced' }]);
+});
+test('a timesheet deleted in ERPNext does not block sync', async () => {
+  await reset(connected);
+  const erp = server();
+  await saveEntry(fields, { start: base, end: base + hour });
+  await syncWorkspace(erp.api);
+  erp.docs.clear();
+  await syncWorkspace(erp.api);
+  expect(store.get().entries).toHaveLength(0);
+  expect(store.get().lastSync).not.toBeNull();
 });
