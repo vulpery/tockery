@@ -13,6 +13,10 @@ pnpm tauri dev
 
 `pnpm dev` startet die lokale Browser-Vorschau ohne ERPNext-Anmeldung. Der Frontend-Build läuft mit `pnpm build`, der Desktop-Build mit `pnpm tauri build`. Die UI nutzt React, [shadcn/ui](https://ui.shadcn.com/docs/installation/vite) und [Tailwind CSS](https://tailwindcss.com/docs/installation/using-vite). Die UI-Komponenten liegen in `src/components/ui`.
 
+## Android und iOS
+
+Die [Mobile-Anleitung](docs/MOBILE.md) beschreibt App-Links, OAuth und die mobilen Builds.
+
 ## ERPNext verbinden
 
 Unter **Einstellungen** die **ERPNext-Domain** eingeben und **Mit ERPNext anmelden** wählen. Im Standardbrowser erscheint die ERPNext-Anmeldeseite mit dem dort eingerichteten SSO-Anbieter. Tockery speichert die Sitzung im Betriebssystem-Keyring und verwendet die Anmeldung für den eigenen ERPNext-Benutzer. Die ERPNext-Systemzeitzone lässt sich in den Einstellungen separat einstellen.

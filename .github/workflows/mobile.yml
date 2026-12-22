@@ -1,0 +1,60 @@
+name: Mobile builds
+
+on:
+  pull_request:
+    paths:
+      - ".github/workflows/mobile.yml"
+      - "index.html"
+      - "package.json"
+      - "pnpm-lock.yaml"
+      - "scripts/mobile.mjs"
+      - "src/**"
+      - "src-tauri/**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mobile-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  TOCKERY_MOBILE_LOGIN_HOST: login.example.test
+  CARGO_PROFILE_DEV_DEBUG: "0"
+
+jobs:
+  android:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - run: npm install --global pnpm@11.5.2
+      - run: pnpm install --frozen-lockfile
+      - run: rustup target add aarch64-linux-android
+      - name: Build debug APK
+        shell: bash
+        run: |
+          export JAVA_HOME="${JAVA_HOME_17_X64}"
+          export NDK_HOME="${ANDROID_NDK_LATEST_HOME}"
+          pnpm mobile android init --ci --skip-targets-install
+          pnpm mobile android build --ci --debug --target aarch64 --apk
+
+  ios:
+    runs-on: macos-15
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - run: npm install --global pnpm@11.5.2
+      - run: pnpm install --frozen-lockfile
+      - run: rustup target add aarch64-apple-ios
+      - name: Build iOS archive without signing
+        run: |
+          pnpm mobile ios init --ci --skip-targets-install
+          pnpm mobile ios build --ci --debug --target aarch64 --no-sign --archive-only

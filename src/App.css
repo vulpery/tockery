@@ -78,6 +78,7 @@ h2 { font-size: 17px; letter-spacing: -.02em; }
 nav { --soft: #26354d; --accent: var(--logo-cream); position: sticky; top: 0; height: 100vh; display: flex; flex-direction: column; gap: 5px; padding: 28px 17px 18px; background: var(--logo-navy); color: var(--logo-cream); border-right: 1px solid var(--line); }
 .brand { display: flex; align-items: center; gap: 10px; margin: 0 7px 35px; font-size: 24px; font-weight: 780; letter-spacing: -.045em; }
 .brand img { width: 36px; height: 36px; }
+.nav-tabs { display: grid; gap: 5px; }
 nav button[data-slot="button"] {
   width: 100%; justify-content: flex-start; color: #d7dce5; background: transparent;
   border: 0; padding: 11px 12px; text-align: left; box-shadow: none;
@@ -150,13 +151,27 @@ dd { margin: 0; overflow-wrap: anywhere; }
   .timer-row .go { justify-self: end; }
 }
 @media (max-width: 760px) {
-  .app { grid-template-columns: 1fr; }
-  nav { --soft: #26354d; --accent: var(--logo-cream); position: static; flex-direction: row; flex-wrap: wrap; height: auto; border-right: 0; border-bottom: 1px solid var(--line); padding: 10px; }
-  nav button[data-slot="button"] { width: auto; padding: 8px; }
-  .brand { margin: 0 12px 0 0; font-size: 19px; }
+  .app { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr; min-height: 100dvh; }
+  nav {
+    position: static; height: auto; flex-direction: row; align-items: center; justify-content: space-between;
+    border-right: 0; border-bottom: 1px solid var(--line);
+    padding: calc(8px + env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) 8px max(12px, env(safe-area-inset-left));
+  }
+  .brand { margin: 0; font-size: 19px; }
   .brand img { width: 28px; height: 28px; }
   nav .connection { margin: 0; padding: 0; border: 0; }
-  main { padding: 20px 13px; }
+  nav .connection button[data-slot="button"] { width: auto; min-height: 44px; padding: 6px; white-space: normal; text-align: right; }
+  .nav-tabs {
+    position: fixed; z-index: 20; inset: auto 0 0;
+    grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 3px;
+    background: var(--logo-navy); border-top: 1px solid #34425a;
+    padding: 5px max(5px, env(safe-area-inset-right)) calc(5px + env(safe-area-inset-bottom)) max(5px, env(safe-area-inset-left));
+  }
+  .nav-tabs button[data-slot="button"] { display: grid; justify-items: center; justify-content: center; gap: 3px; height: 50px; min-width: 0; padding: 4px; font-size: clamp(9px, 2.8vw, 13px); }
+  .nav-tabs .mini { display: none; }
+  main { padding: 20px max(13px, env(safe-area-inset-right)) calc(76px + env(safe-area-inset-bottom)) max(13px, env(safe-area-inset-left)); }
+  input, textarea, select { font-size: 16px; }
+  .timer-row .go { min-height: 44px; }
 }
 @media (max-width: 520px) {
   .entries li { grid-template-columns: 8px 1fr auto; gap: 6px; }

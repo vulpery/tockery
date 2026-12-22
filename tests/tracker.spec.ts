@@ -73,3 +73,16 @@ test('pins a project across reloads and puts it first in both pickers', async ({
   await dialogFavorite.click();
   await expect(dialogFavorite).toHaveAttribute('aria-pressed', 'false');
 });
+
+test('uses the bottom navigation and keeps the tracker inside a phone viewport', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 740 });
+  await page.goto('/');
+  const nav = page.getByRole('navigation', { name: 'Hauptnavigation' });
+  await nav.getByRole('button', { name: 'Einstellungen' }).click();
+  await expect(page.getByRole('heading', { name: 'Einstellungen' })).toBeVisible();
+  await nav.getByRole('button', { name: 'Tracker' }).click();
+  await expect(page.getByRole('button', { name: 'Starten' })).toBeVisible();
+  const tabs = await nav.locator('.nav-tabs').boundingBox();
+  expect(tabs?.y).toBeGreaterThan(650);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(360);
+});
