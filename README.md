@@ -42,3 +42,15 @@ cargo test --manifest-path src-tauri/Cargo.toml
 ```
 
 Die automatisierten Sync-Tests nutzen eine lokale ERPNext-Nachbildung. Vor dem produktiven Einsatz ist ein Probelauf mit einem Test-Timesheet auf der Vulpery-Instanz nötig, um deren Berechtigungen, Zeitzone und Workflow zu prüfen.
+
+## Gemeinsamer ERPNext-Timer
+
+Tockery kann einen laufenden Timer als offene Timesheet-Zeile speichern. Andere angemeldete Geräte lesen den gleichen Entwurf beim Öffnen, bei Rückkehr zur App und etwa alle 15 Sekunden. Du kannst dieselbe Zeile in Tockery oder im ERPNext-Formular über **Resume Timer → Complete** beenden. Voraussetzung ist eine Online-Verbindung beim Starten und Stoppen.
+
+Einmalig auf der ERPNext-Instanz einrichten und zuerst auf einer Testinstanz prüfen:
+
+1. In **Customize Form → Timesheet** ein verborgenes und schreibgeschütztes **Data**-Feld mit Feldname `custom_tockery_running_user` anlegen. **Unique** aktivieren und keinen Standardwert setzen. Der eindeutige Datenbankindex verhindert zwei Tockery-Timer für denselben Benutzer.
+2. Den [Server Script](integrations/erpnext/timesheet_before_save.py) als **DocType Event** für **Timesheet → Before Save** hinterlegen. Er belegt das Feld beim Start und gibt es frei, sobald ERPNext die Zeile abschließt. Auf Instanzen mit deaktivierten Server Scripts muss die Administration die Regel als entsprechenden Frappe-Hook installieren. [Frappe Server Script](https://docs.frappe.io/framework/user/en/desk/scripting/server-script)
+3. Auf den Geräten unter **Einstellungen → Laufenden Timer auf anderen Geräten anzeigen** aktivieren. Bereits laufende lokale Timer werden zuerst lokal abgeschlossen.
+
+Die Sperre gilt für Tockery-Timesheets. Unabhängig in ERPNext begonnene Timer werden weiterhin nach den Regeln eurer ERPNext-Instanz verwaltet.

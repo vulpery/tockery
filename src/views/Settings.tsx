@@ -9,7 +9,8 @@ import { connectInBrowser, disconnect, errorText } from '../actions';
 import type { ViewProps } from '../App';
 import { Combobox } from '../components/Combobox';
 import { pendingCount, refreshCatalog } from '../erp';
-import type { AppState } from '../model';
+import { sharedTimerEnabled, type AppState } from '../model';
+import { setSharedTimerEnabled } from '../sharedTimer';
 import { native, store } from '../store';
 
 const zones = Intl.supportedValuesOf('timeZone');
@@ -56,6 +57,14 @@ export function Settings({ state, run, confirm }: ViewProps) {
         <Button variant="default" disabled={busy || !native}>Mit ERPNext anmelden</Button>
         {!native && <p className="muted">Nur in der Desktop-App verfügbar.</p>}
       </form>}
+      {state.connection && state.profile && <div className="mt-4">
+        <Label htmlFor="s-shared-timer" className="flex items-center gap-2">
+          <input id="s-shared-timer" type="checkbox" className="size-4 accent-primary" checked={sharedTimerEnabled(state)}
+            disabled={!!state.timer} onChange={event => run(() => setSharedTimerEnabled(event.target.checked))} />
+          Laufenden Timer auf anderen Geräten anzeigen
+        </Label>
+        <p className="muted">Auf jedem Gerät aktivieren. Eure ERPNext-Administration muss den gemeinsamen Timer einmalig einrichten.</p>
+      </div>}
       {busy && <p className="muted" role="status">Tockery verbindet sich mit ERPNext. Schließe die Anmeldung im Browser ab, sobald er sich öffnet.</p>}
       {error && <Alert variant="destructive" className="my-3" role="alert"><AlertDescription>{error}</AlertDescription></Alert>}
       <Label htmlFor="s-zone">Zeitzone des ERPNext-Servers</Label>

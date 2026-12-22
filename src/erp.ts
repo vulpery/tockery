@@ -2,7 +2,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { type AppState, type Connection, type Entry, type Profile, type Project, fromServerTime, toServerTime, scopeOf } from './model';
 import { store } from './store';
 
-type Row = { name: string; project?: string; task?: string | null; activity_type?: string; description?: string; from_time: string; to_time: string; [key: string]: unknown };
+export type Row = { name: string; project?: string; task?: string | null; activity_type?: string; description?: string; from_time: string; to_time?: string | null; completed?: number; [key: string]: unknown };
 export type Timesheet = { name: string; modified: string; docstatus: number; owner: string; employee: string; time_logs: Row[]; note?: string; workflow_state?: string; [key: string]: unknown };
 type Response<T> = { message?: T; data?: T };
 export type Transport = <T>(connection: Connection, method: string, path: string, payload: unknown) => Promise<T>;
@@ -39,6 +39,10 @@ export async function bootstrap(connection: Connection, api: Transport = transpo
   return { profile: { user, employee: people[0].name, name: people[0].employee_name, company: people[0].company }, projects: projects.map(p => ({ id: p.name, name: p.project_name, customer: p.customer ?? '' })), activities: activities.map(a => a.name) };
 }
 export function marker(id: string): string { return `Tockery:${id}`; }
+export const TIMER_NOTE_PREFIX = 'TockeryTimer:';
+export function openTimerRow(doc: Timesheet, row: Row): boolean {
+  return doc.docstatus === 0 && doc.note?.startsWith(TIMER_NOTE_PREFIX) === true && !row.completed;
+}
 function rowPayload(entry: Entry, timezone: string) {
   // Do not guess billability or send any billing/cost rates. ERPNext sets defaults.
   const start = toServerTime(entry.start, timezone), end = toServerTime(entry.end, timezone);
@@ -52,12 +56,12 @@ export function checkWritable(doc: Timesheet, entry: Entry, profile: Profile): v
   if (doc.owner !== profile.user || doc.employee !== profile.employee || doc.docstatus !== 0) throw new Error('Dieser Timesheet gehört nicht dir oder ist bereits eingereicht/gesperrt.');
   if (entry.remote && doc.modified !== entry.remote.modified) throw new Error('Konflikt: Der Timesheet wurde inzwischen in ERPNext geändert. Bitte den Serverstand übernehmen.');
 }
-function remoteEntry(doc: Timesheet, row: Row, scope: string, timezone: string, id: string): Entry {
+export function remoteEntry(doc: Timesheet, row: Row, scope: string, timezone: string, id: string): Entry {
   return { id, scope, project: row.project ?? '', task: row.task || undefined, activity: row.activity_type ?? '', description: row.description ?? '',
-    start: fromServerTime(row.from_time, timezone), end: fromServerTime(row.to_time, timezone), status: 'synced',
+    start: fromServerTime(row.from_time, timezone), end: fromServerTime(row.to_time ?? '', timezone), status: 'synced',
     remote: { name: doc.name, row: row.name, modified: doc.modified, docstatus: doc.docstatus, owner: doc.owner, workflow: doc.workflow_state } };
 }
-async function getDoc(connection: Connection, name: string, api: Transport): Promise<Timesheet> {
+export async function getDoc(connection: Connection, name: string, api: Transport): Promise<Timesheet> {
   return api(connection, 'GET', 'api/method/frappe.client.get', { doctype: 'Timesheet', name });
 }
 async function replaceFromDoc(entry: Entry, doc: Timesheet, timezone: string) {
@@ -148,7 +152,7 @@ export async function syncWorkspace(api: Transport = transport): Promise<void> {
         // Still awaiting its own confirmation; the next sync links it via the marker.
         if (s.entries.some(e => e.scope === scope && !e.remote && doc.note?.includes(marker(e.id)))) return s;
         const existing = s.entries.filter(e => e.scope === scope && e.remote?.name === doc.name);
-        const imported = doc.time_logs.map(row => {
+        const imported = doc.time_logs.filter(row => row.from_time && row.to_time && !openTimerRow(doc, row)).map(row => {
           const prior = existing.find(e => e.remote!.row === row.name);
           if (prior && prior.status !== 'synced') return prior;
           return remoteEntry(doc, row, scope, initial.timezone, prior?.id ?? `${doc.name}/${row.name}`);
