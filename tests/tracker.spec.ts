@@ -1,0 +1,55 @@
+import { expect, test } from '@playwright/test';
+
+test('persists a running timer and supports editing, resuming and deleting entries', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('combobox', { name: 'Projekt', exact: true }).click();
+  await page.getByLabel('Projekt suchen').fill('tock');
+  await page.getByRole('option', { name: /Tockery/ }).click();
+  await page.getByLabel('Beschreibung').fill('Erster Eintrag');
+  await page.getByRole('button', { name: 'Starten' }).click();
+  await expect(page.getByText(/Läuft seit/)).toBeVisible();
+  await page.reload();
+  await expect(page.getByText(/Läuft seit/)).toBeVisible();
+  await expect(page.getByLabel('Beschreibung')).toHaveValue('Erster Eintrag');
+  await expect(page.getByLabel('Laufzeit')).not.toHaveText('00:00:00');
+  await page.getByRole('button', { name: 'Stoppen' }).click();
+  await expect(page.getByText('Erster Eintrag', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Erster Eintrag bearbeiten' }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByLabel('Beschreibung').fill('Korrigiert');
+  await dialog.getByRole('button', { name: 'Speichern' }).click();
+  await expect(page.getByText('Korrigiert', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Korrigiert fortsetzen' }).click();
+  await expect(page.getByText(/Läuft seit/)).toBeVisible();
+  await expect(page.getByLabel('Laufzeit')).not.toHaveText('00:00:00');
+  await page.getByRole('button', { name: 'Stoppen' }).click();
+  await page.getByRole('button', { name: 'Korrigiert löschen' }).first().click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Löschen', exact: true }).click();
+  await expect(page.locator('.entries > li')).toHaveCount(1);
+});
+
+test('rejects overlapping manual entries and reports valid entries', async ({ page }) => {
+  await page.clock.setFixedTime(new Date(2026, 11, 22, 16, 0));
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Nachtragen' }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('combobox', { name: 'Projekt', exact: true }).click();
+  await page.getByLabel('Projekt suchen').fill('Intern');
+  await page.getByRole('option', { name: /Internes/ }).click();
+  await dialog.getByLabel('Von', { exact: true }).fill('13:00');
+  await dialog.getByLabel('Bis', { exact: true }).fill('14:30');
+  await dialog.getByRole('button', { name: 'Speichern' }).click();
+  await expect(page.locator('.entries > li')).toContainText('01:30');
+  await page.getByRole('button', { name: 'Nachtragen' }).click();
+  await dialog.getByRole('combobox', { name: 'Projekt', exact: true }).click();
+  await page.getByLabel('Projekt suchen').fill('Intern');
+  await page.getByRole('option', { name: /Internes/ }).click();
+  await dialog.getByLabel('Von', { exact: true }).fill('14:00');
+  await dialog.getByLabel('Bis', { exact: true }).fill('15:00');
+  await dialog.getByRole('button', { name: 'Speichern' }).click();
+  await expect(dialog.getByRole('alert')).toContainText('überschneidet');
+  await dialog.getByRole('button', { name: 'Abbrechen' }).click();
+  await page.getByRole('button', { name: 'Auswertung', exact: true }).click();
+  await expect(page.locator('.sum')).toContainText('01:30');
+  await expect(page.getByRole('row')).toContainText('Internes');
+});
