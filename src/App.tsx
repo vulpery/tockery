@@ -16,6 +16,7 @@ import { Entries } from './views/Entries';
 import { Reports } from './views/Reports';
 import { Settings } from './views/Settings';
 import { Tracker, useNow } from './views/Tracker';
+import { Welcome } from './views/Welcome';
 
 export type ViewProps = {
   state: AppState;
@@ -103,6 +104,7 @@ export default function App() {
 
   if (fatal) return <main className="fatal"><h1>Daten konnten nicht geladen werden</h1><p>{fatal}</p></main>;
   if (!loaded) return null;
+  if (!state.onboarded && !state.connection) return <Welcome run={run} />;
 
   const waiting = pendingCount(state);
   const props: ViewProps = { state, run, edit: setForm, confirm: setQuestion };

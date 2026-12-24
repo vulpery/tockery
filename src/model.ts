@@ -24,6 +24,7 @@ export const stateSchema = z.object({
   draft: fieldsSchema, recentProjects: z.array(z.string()),
   favoriteProjects: z.record(z.string(), z.array(z.string())).default({}),
   theme: z.enum(['light', 'dark', 'system']), timezone: z.string(), lastSync: z.number().nullable(),
+  onboarded: z.boolean().default(false),
 });
 export type AppState = z.infer<typeof stateSchema>;
 export type RunningTimer = NonNullable<AppState['timer']>;
@@ -40,7 +41,7 @@ export const localActivities = ['Entwicklung', 'Konzeption', 'Besprechung', 'Org
 export function initialState(): AppState {
   return { version: 1, browserClients: {}, connection: null, profile: null, projects: localProjects, activities: localActivities,
     entries: [], timer: null, sharedTimerScopes: [], draft: { project: '', activity: 'Entwicklung', description: '' }, recentProjects: [], favoriteProjects: {},
-    theme: 'light', timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'Europe/Berlin', lastSync: null };
+    theme: 'light', timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'Europe/Berlin', lastSync: null, onboarded: false };
 }
 export function scopeOf(s: AppState): string { return s.connection && s.profile ? `${s.connection.server}|${s.profile.user}` : 'local'; }
 export function entriesOf(s: AppState): Entry[] { return s.entries.filter(e => e.scope === scopeOf(s) && e.status !== 'deleting'); }

@@ -164,8 +164,8 @@ export async function connectInBrowser(server: string) {
     if (data.profile.user !== user) throw new Error('Die ERPNext-Anmeldung konnte keinem eindeutigen Benutzer zugeordnet werden.');
     await store.update(s => {
       if (s.timer && !oldConnection) throw new Error('Bitte zuerst den laufenden Timer stoppen.');
-      return oldConnection ? { ...s, ...data, connection } : {
-        ...s, ...data, connection, draft: { project: '', activity: data.activities[0] ?? '', description: '' },
+      return oldConnection ? { ...s, ...data, connection, onboarded: true } : {
+        ...s, ...data, connection, onboarded: true, draft: { project: '', activity: data.activities[0] ?? '', description: '' },
         recentProjects: [], lastSync: null,
       };
     });
@@ -177,6 +177,10 @@ export async function connectInBrowser(server: string) {
   } finally {
     browserSignInInProgress = false;
   }
+}
+
+export function skipOnboarding() {
+  return store.update(s => ({ ...s, onboarded: true }));
 }
 
 export async function disconnect() {

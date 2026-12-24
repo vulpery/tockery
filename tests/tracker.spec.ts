@@ -1,7 +1,25 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
+
+async function open(page: Page) {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Ohne Anmeldung fortfahren' }).click();
+}
+
+test('asks for the ERPNext sign-in on first start and remembers skipping it', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.getByRole('heading', { name: 'Willkommen bei Tockery' })).toBeVisible();
+  await expect(page.getByLabel('ERPNext-Domain')).toBeVisible();
+  await expect(page.getByRole('navigation', { name: 'Hauptnavigation' })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Ohne Anmeldung fortfahren' }).click();
+  await expect(page.getByRole('button', { name: 'Starten' })).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole('button', { name: 'Starten' })).toBeVisible();
+  await page.getByRole('button', { name: 'Nicht mit ERPNext verbunden' }).click();
+  await expect(page.getByLabel('ERPNext-Domain')).toBeVisible();
+});
 
 test('persists a running timer and supports editing, resuming and deleting entries', async ({ page }) => {
-  await page.goto('/');
+  await open(page);
   await page.getByRole('combobox', { name: 'Projekt', exact: true }).click();
   await page.getByLabel('Projekt suchen').fill('tock');
   await page.getByRole('option', { name: /Tockery/ }).click();
@@ -30,7 +48,7 @@ test('persists a running timer and supports editing, resuming and deleting entri
 
 test('rejects overlapping manual entries and reports valid entries', async ({ page }) => {
   await page.clock.setFixedTime(new Date(2026, 11, 22, 16, 0));
-  await page.goto('/');
+  await open(page);
   await page.getByRole('button', { name: 'Nachtragen' }).click();
   const dialog = page.getByRole('dialog');
   await dialog.getByRole('combobox', { name: 'Projekt', exact: true }).click();
@@ -55,7 +73,7 @@ test('rejects overlapping manual entries and reports valid entries', async ({ pa
 });
 
 test('pins a project across reloads and puts it first in both pickers', async ({ page }) => {
-  await page.goto('/');
+  await open(page);
   const favorite = page.getByRole('button', { name: 'Projektfavorit' });
   await expect(favorite).toBeDisabled();
   await page.getByRole('combobox', { name: 'Projekt', exact: true }).click();
@@ -76,7 +94,7 @@ test('pins a project across reloads and puts it first in both pickers', async ({
 
 test('uses the bottom navigation and keeps the tracker inside a phone viewport', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 740 });
-  await page.goto('/');
+  await open(page);
   const nav = page.getByRole('navigation', { name: 'Hauptnavigation' });
   await nav.getByRole('button', { name: 'Einstellungen' }).click();
   await expect(page.getByRole('heading', { name: 'Einstellungen' })).toBeVisible();
