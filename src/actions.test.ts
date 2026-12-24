@@ -1,5 +1,5 @@
 import { beforeEach, expect, test, vi } from 'vitest';
-import { deleteEntry, retryEntry, saveEntry, setFields, startTimer, stopTimer } from './actions';
+import { deleteEntry, retryEntry, saveEntry, setFields, skipOnboarding, startTimer, stopTimer } from './actions';
 import { marker, syncWorkspace, type Transport } from './erp';
 import { initialState, type AppState } from './model';
 import { store } from './store';
@@ -107,4 +107,12 @@ test('switching projects clears the task, even with a running timer', async () =
   expect(store.get().timer?.task).toBe('TASK-1');
   await setFields({ project: 'P2' });
   expect(store.get().timer?.task).toBeUndefined();
+});
+
+test('skipping the welcome screen persists', async () => {
+  await reset();
+  expect(store.get().onboarded).toBe(false);
+  await skipOnboarding();
+  await store.load();
+  expect(store.get().onboarded).toBe(true);
 });

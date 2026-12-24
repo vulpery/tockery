@@ -138,6 +138,12 @@ dd { margin: 0; overflow-wrap: anywhere; }
 .grid2, .grid3 { display: grid; gap: 10px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .grid3 { grid-template-columns: minmax(0, 1.4fr) repeat(2, minmax(0, 1fr)); }
 .actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.welcome { display: grid; place-items: center; min-height: 100dvh; max-width: none; padding: max(24px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(24px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); }
+.welcome-card { width: min(440px, 100%); }
+.welcome-card h1 { margin: 14px 0 8px; }
+.welcome-logo { width: 64px; height: 64px; }
+.welcome-skip { margin-top: 22px; padding-top: 14px; border-top: 1px solid var(--line); }
+.welcome-skip button[data-slot="button"] { margin-left: -12px; color: var(--accent); }
 .tockery-dialog { width: min(540px, calc(100vw - 28px)); max-height: calc(100vh - 28px); padding: 23px; color: var(--text); background: var(--surface); border: 1px solid var(--line); border-radius: 16px; box-shadow: 0 16px 70px #101a2b55; }
 
 .tockery-dialog h2 { margin-bottom: 12px; }
