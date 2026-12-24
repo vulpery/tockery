@@ -9,8 +9,9 @@ import { errorText, runSync, startTimer, stopTimer } from './actions';
 import './App.css';
 import { ConfirmDialog, EntryDialog, type ConfirmRequest, type FormRequest } from './components/Dialogs';
 import { pendingCount } from './erp';
-import { duration, type AppState } from './model';
+import { duration, scopeOf, sharedTimerEnabled, type AppState } from './model';
 import { native, store } from './store';
+import { refreshSharedTimer } from './sharedTimer';
 import { Entries } from './views/Entries';
 import { Reports } from './views/Reports';
 import { Settings } from './views/Settings';
@@ -36,6 +37,9 @@ export default function App() {
   const [form, setForm] = useState<FormRequest | null>(null);
   const [question, setQuestion] = useState<ConfirmRequest | null>(null);
   const now = useNow(!!state.timer);
+  const shared = sharedTimerEnabled(state);
+  const scope = scopeOf(state);
+  const [timerError, setTimerError] = useState('');
 
   useEffect(() => { store.load().then(() => setLoaded(true), e => setFatal(errorText(e))); }, []);
 
@@ -58,7 +62,7 @@ export default function App() {
       setError('');
     } catch (e) {
       setView('tracker');
-      if (timer) setForm({ kind: 'timer', fields: timer, times: { start: timer.start, end: Math.floor(Date.now() / 1000) * 1000 }, reason: errorText(e) });
+      if (timer && !timer.shared) setForm({ kind: 'timer', fields: timer, times: { start: timer.start, end: Math.floor(Date.now() / 1000) * 1000 }, reason: errorText(e) });
       else setError(errorText(e));
       if (fromTray) { const window = getCurrentWindow(); await window.show(); await window.setFocus(); }
     }
@@ -73,6 +77,25 @@ export default function App() {
     const unlisten = native ? listen('toggle-timer', () => void toggle(true)) : undefined;
     return () => { clearInterval(interval); window.removeEventListener('online', online); void unlisten?.then(stop => stop()); };
   }, [loaded, sync, toggle]);
+  useEffect(() => {
+    if (!loaded || !shared) { setTimerError(''); return; }
+    let active = true;
+    const poll = () => {
+      void refreshSharedTimer().then(() => { if (active) setTimerError(''); }, error => {
+        if (active) setTimerError(errorText(error));
+      });
+    };
+    poll();
+    const id = setInterval(poll, 15_000);
+    window.addEventListener('focus', poll);
+    window.addEventListener('online', poll);
+    return () => {
+      active = false;
+      clearInterval(id);
+      window.removeEventListener('focus', poll);
+      window.removeEventListener('online', poll);
+    };
+  }, [loaded, shared, scope]);
   useEffect(() => { document.documentElement.dataset.theme = state.theme; }, [state.theme]);
 
   if (fatal) return <main className="fatal"><h1>Daten konnten nicht geladen werden</h1><p>{fatal}</p></main>;
@@ -93,6 +116,7 @@ export default function App() {
     </nav>
     <main>
       {(error || syncError) && <Alert variant="destructive" className="mb-3 flex items-center justify-between"><AlertDescription>{error || syncError}</AlertDescription><Button variant="ghost" size="icon-sm" className="icon" aria-label="Meldung schließen" onClick={() => error ? setError('') : setSyncError('')}><X size={16} /></Button></Alert>}
+      {timerError && view === 'tracker' && <Alert variant="destructive" className="mb-3"><AlertDescription>Gemeinsamer Timer: {timerError}</AlertDescription></Alert>}
       {view === 'tracker' && <Tracker {...props} toggle={() => void toggle()} />}
       {view === 'entries' && <Entries {...props} />}
       {view === 'reports' && <Reports {...props} />}

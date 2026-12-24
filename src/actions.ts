@@ -1,7 +1,8 @@
 import { invoke } from '@tauri-apps/api/core';
 import { bootstrap, isSyncing, syncWorkspace } from './erp';
-import { editable, entriesOf, initialState, localActivities, localProjects, scopeOf, validateEntry, type AppState, type Entry, type Fields } from './model';
+import { editable, entriesOf, sharedTimerEnabled, initialState, localActivities, localProjects, scopeOf, validateEntry, type AppState, type Entry, type Fields } from './model';
 import { native, store } from './store';
+import { startSharedTimer, stopSharedTimer } from './sharedTimer';
 
 export type Times = { start: number; end: number };
 const second = (ms: number) => Math.floor(ms / 1000) * 1000;
@@ -37,22 +38,39 @@ export function toggleProjectFavorite(project: string) {
 
 export function setFields(patch: Partial<Fields>) {
   return store.update(s => {
+    if (s.timer?.shared) return s;
     const current = s.timer ?? s.draft;
     const updated = { ...current, ...patch };
     if (patch.project !== undefined && patch.project !== current.project) updated.task = undefined;
     return s.timer ? { ...s, timer: { ...s.timer, ...updated } } : { ...s, draft: updated };
   });
 }
-export function startTimer(fields?: Fields) {
-  return store.update(s => {
+export async function startTimer(fields?: Fields) {
+  // Flush pending project and description changes before constructing the remote draft.
+  const snapshot = await store.update(s => s);
+  if (sharedTimerEnabled(snapshot)) {
+    if (snapshot.timer) throw new Error('Es läuft bereits ein Timer.');
+    const next = fieldsOf(fields ?? snapshot.draft);
+    if (!snapshot.projects.some(p => p.id === next.project) || !snapshot.activities.includes(next.activity)) {
+      throw new Error('Bitte ein verfügbares Projekt und eine Tätigkeit auswählen.');
+    }
+    await startSharedTimer(next);
+    return;
+  }
+  await store.update(s => {
     if (s.timer) throw new Error('Es läuft bereits ein Timer.');
+    if (sharedTimerEnabled(s)) throw new Error('Der gemeinsame Timer wurde aktiviert. Bitte erneut starten.');
     const next = fieldsOf(fields ?? s.draft);
     if (!s.projects.some(p => p.id === next.project) || !s.activities.includes(next.activity)) throw new Error('Bitte ein verfügbares Projekt und eine Tätigkeit auswählen.');
     return { ...s, timer: { ...next, start: second(Date.now()), scope: scopeOf(s) }, draft: next, recentProjects: recent(s, next.project) };
   });
 }
-export function stopTimer(override?: Fields & Times) {
-  return store.update(s => {
+export async function stopTimer(override?: Fields & Times) {
+  if (store.get().timer?.shared) {
+    await stopSharedTimer();
+    return;
+  }
+  await store.update(s => {
     if (!s.timer) throw new Error('Es läuft kein Timer.');
     const times = override ?? { start: s.timer.start, end: Math.max(second(Date.now()), s.timer.start + 1000) };
     const entry = newEntry(s, override ?? s.timer, { start: times.start, end: times.end });
@@ -60,7 +78,12 @@ export function stopTimer(override?: Fields & Times) {
     return { ...s, timer: null, entries: [...s.entries, entry], draft: { ...fieldsOf(entry), description: '' }, recentProjects: recent(s, entry.project) };
   });
 }
-export function discardTimer() { return store.update(s => ({ ...s, timer: null })); }
+export function discardTimer() {
+  return store.update(s => {
+    if (s.timer?.shared) throw new Error('Einen gemeinsamen Timer bitte in Tockery oder ERPNext abschließen.');
+    return { ...s, timer: null };
+  });
+}
 
 export function saveEntry(fields: Fields, times: Times, id?: string) {
   return store.update(s => {

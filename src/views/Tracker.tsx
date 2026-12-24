@@ -42,19 +42,22 @@ export function Tracker(props: ViewProps & { toggle: () => void }) {
 
   return <>
     <section className={`timer ${timer ? 'on' : ''}`} aria-label="Timer">
-      <Description value={fields.description} onCommit={description => run(() => setFields({ description }))} onEnter={() => { if (!timer) toggle(); }} />
+      {timer?.shared ? <div className="mb-3">
+        <p className="text-sm text-accent-foreground">Gemeinsamer ERPNext-Timer</p>
+        <p>{fields.description || state.projects.find(p => p.id === fields.project)?.name || fields.project}</p>
+      </div> : <Description value={fields.description} onCommit={description => run(() => setFields({ description }))} onEnter={() => { if (!timer) toggle(); }} />}
       <div className="timer-row">
-        <ProjectPicker state={state} value={fields.project} onChange={project => run(() => setFields({ project }))}
-          onToggleFavorite={project => run(() => toggleProjectFavorite(project))} />
-        <ActivitySelect activities={state.activities} value={fields.activity} onChange={activity => run(() => setFields({ activity }))} />
+        {timer?.shared ? <span>{state.projects.find(p => p.id === fields.project)?.name ?? fields.project}</span> : <ProjectPicker state={state} value={fields.project} onChange={project => run(() => setFields({ project }))}
+          onToggleFavorite={project => run(() => toggleProjectFavorite(project))} />}
+        {timer?.shared ? <span>{fields.activity}{fields.task && ` · ${fields.task}`}</span> : <ActivitySelect activities={state.activities} value={fields.activity} onChange={activity => run(() => setFields({ activity }))} />}
         <output aria-label="Laufzeit">{duration(timer ? now - timer.start : 0, true)}</output>
         <Button variant={timer ? "destructive" : "default"} className="go" onClick={toggle}>{timer ? <><Square size={16} fill="currentColor" />Stoppen</> : <><Play size={16} fill="currentColor" />Starten</>}</Button>
       </div>
-      {state.connection && fields.project && <div className="mt-3 max-w-sm">
+      {state.connection && fields.project && !timer?.shared && <div className="mt-3 max-w-sm">
         <TaskPicker state={state} project={fields.project} value={fields.task} onChange={task => run(() => setFields({ task }))} />
       </div>}
       {timer && <p className="since">Läuft seit {dayKey(timer.start) !== today && `${new Date(timer.start).toLocaleDateString('de-DE')}, `}{dateInput(timer.start).slice(11, 16)} Uhr
-        <Button variant="outline" className="link" onClick={() => confirm({ title: 'Timer verwerfen?', text: 'Die laufende Zeit wird nicht gespeichert.', action: 'Verwerfen', run: () => run(discardTimer) })}>Verwerfen</Button></p>}
+        {!timer.shared && <Button variant="outline" className="link" onClick={() => confirm({ title: 'Timer verwerfen?', text: 'Die laufende Zeit wird nicht gespeichert.', action: 'Verwerfen', run: () => run(discardTimer) })}>Verwerfen</Button>}</p>}
     </section>
     <header className="bar">
       <Button variant="ghost" size="icon-sm" className="icon" aria-label="Vorheriger Tag" onClick={() => go(-1)}><ChevronLeft size={18} /></Button>

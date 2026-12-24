@@ -16,12 +16,20 @@ export const entrySchema = fieldsSchema.extend({
 export const stateSchema = z.object({
   version: z.literal(1), browserClients: z.record(z.string(), z.string()).default({}), connection: connectionSchema.nullable(), profile: profileSchema.nullable(),
   projects: z.array(projectSchema), activities: z.array(z.string()), entries: z.array(entrySchema),
-  timer: fieldsSchema.extend({ start: z.number().finite(), scope: z.string() }).nullable(),
+  timer: fieldsSchema.extend({
+    start: z.number().finite(), scope: z.string(),
+    shared: z.object({ name: z.string(), row: z.string() }).optional(),
+  }).nullable(),
+  sharedTimerScopes: z.array(z.string()).default([]),
   draft: fieldsSchema, recentProjects: z.array(z.string()),
   favoriteProjects: z.record(z.string(), z.array(z.string())).default({}),
   theme: z.enum(['light', 'dark', 'system']), timezone: z.string(), lastSync: z.number().nullable(),
 });
 export type AppState = z.infer<typeof stateSchema>;
+export type RunningTimer = NonNullable<AppState['timer']>;
+export function sharedTimerEnabled(s: AppState): boolean {
+  return !!s.connection && !!s.profile && s.sharedTimerScopes.includes(scopeOf(s));
+}
 export type Connection = z.infer<typeof connectionSchema>;
 export type Profile = z.infer<typeof profileSchema>;
 export type Project = z.infer<typeof projectSchema>;
@@ -31,7 +39,7 @@ export const localProjects: Project[] = [{ id: 'local-tockery', name: 'Tockery',
 export const localActivities = ['Entwicklung', 'Konzeption', 'Besprechung', 'Organisation'];
 export function initialState(): AppState {
   return { version: 1, browserClients: {}, connection: null, profile: null, projects: localProjects, activities: localActivities,
-    entries: [], timer: null, draft: { project: '', activity: 'Entwicklung', description: '' }, recentProjects: [], favoriteProjects: {},
+    entries: [], timer: null, sharedTimerScopes: [], draft: { project: '', activity: 'Entwicklung', description: '' }, recentProjects: [], favoriteProjects: {},
     theme: 'light', timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'Europe/Berlin', lastSync: null };
 }
 export function scopeOf(s: AppState): string { return s.connection && s.profile ? `${s.connection.server}|${s.profile.user}` : 'local'; }
