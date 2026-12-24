@@ -1,3 +1,5 @@
+mod browser_login;
+
 use reqwest::{Client, Method, Url};
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -9,10 +11,17 @@ use tauri::{
 };
 
 #[derive(Clone, Deserialize)]
-#[serde(rename_all = "camelCase")]
 struct Connection {
     server: String,
-    api_key: String,
+    #[serde(flatten)]
+    auth: Auth,
+}
+
+#[derive(Clone, Deserialize)]
+#[serde(untagged, rename_all_fields = "camelCase")]
+enum Auth {
+    Browser { client_id: String },
+    ApiKey { api_key: String },
 }
 
 fn server_url(server: &str) -> Result<Url, String> {
@@ -33,11 +42,12 @@ fn server_url(server: &str) -> Result<Url, String> {
 
 fn credential(connection: &Connection) -> Result<keyring::Entry, String> {
     let server = server_url(&connection.server)?;
-    keyring::Entry::new(
-        "com.vulpery.tockery",
-        &format!("{server}|{}", connection.api_key),
-    )
-    .map_err(|_| "Das Betriebssystem-Keyring ist nicht verfügbar.".into())
+    let account = match &connection.auth {
+        Auth::ApiKey { api_key } => format!("{server}|{api_key}"),
+        Auth::Browser { client_id } => format!("{server}|oauth|{client_id}"),
+    };
+    keyring::Entry::new("com.vulpery.tockery", &account)
+        .map_err(|_| "Das Betriebssystem-Keyring ist nicht verfügbar.".into())
 }
 
 fn endpoint_allowed(method: &str, path: &str) -> bool {
@@ -184,33 +194,19 @@ async fn read_credential(connection: &Connection) -> Result<String, String> {
 }
 
 #[tauri::command]
-async fn connect_api_key(connection: Connection, secret: String) -> Result<String, String> {
-    if connection.api_key.trim().is_empty() || secret.trim().is_empty() {
-        return Err("API-Key und API-Secret fehlen.".into());
-    }
-    let user = logged_user(
-        &connection,
-        &format!("token {}:{secret}", connection.api_key),
-    )
-    .await?;
-    save_credential(&connection, secret).await?;
-    Ok(user)
-}
-
-#[tauri::command]
 async fn erp_request(
     connection: Connection,
     method: String,
     path: String,
     payload: Value,
 ) -> Result<Value, String> {
-    let secret = read_credential(&connection).await?;
-    let authorization = format!("token {}:{secret}", connection.api_key);
+    let authorization = browser_login::authorization(&connection).await?;
     request(&connection, &authorization, &method, &path, payload).await
 }
 
 #[tauri::command]
 async fn forget_connection(connection: Connection) -> Result<(), String> {
+    let _guard = browser_login::CREDENTIAL_LOCK.lock().await;
     tauri::async_runtime::spawn_blocking(move || {
         match credential(&connection)?.delete_credential() {
             Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
@@ -309,7 +305,8 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
-            connect_api_key,
+            browser_login::register_browser_client,
+            browser_login::connect_browser,
             erp_request,
             forget_connection,
             load_state,

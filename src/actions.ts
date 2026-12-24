@@ -97,31 +97,56 @@ function serverOrigin(value: string) {
   return url.origin;
 }
 
-export async function connectApiKey(server: string, apiKey: string, secret: string) {
+let browserSignInInProgress = false;
+
+export async function connectInBrowser(server: string) {
   if (!native) throw new Error('Die ERPNext-Verbindung ist nur in der Desktop-App verfügbar.');
-  if (store.get().timer) throw new Error('Bitte zuerst den laufenden Timer stoppen.');
-  const connection = { server: serverOrigin(server), apiKey: apiKey.trim() };
-  const user = await invoke<string>('connect_api_key', { connection, secret: secret.trim() });
+  if (browserSignInInProgress) throw new Error('Eine Browser-Anmeldung läuft bereits.');
+  const initial = store.get();
+  if (initial.timer) throw new Error('Bitte zuerst den laufenden Timer stoppen.');
+  if (isSyncing()) throw new Error('Die Synchronisation läuft noch. Bitte kurz warten.');
+  const origin = serverOrigin(server);
+  const oldConnection = initial.connection;
+  if (oldConnection && (oldConnection.server !== origin || !('clientId' in oldConnection))) {
+    throw new Error('Bitte zuerst die bestehende Verbindung trennen.');
+  }
+  browserSignInInProgress = true;
+  let authenticated = false;
+  let clientId = oldConnection?.clientId ?? initial.browserClients[origin];
   try {
+    if (!clientId) clientId = await invoke<string>('register_browser_client', { server: origin });
+    const connection = { server: origin, clientId };
+    // Persist the public registration even if the user later closes the browser.
+    await store.update(s => ({ ...s, browserClients: { ...s.browserClients, [origin]: connection.clientId } }));
+    const user = await invoke<string>('connect_browser', { connection, expectedUser: initial.profile?.user ?? null });
+    authenticated = true;
     const data = await bootstrap(connection);
-    if (data.profile.user !== user) throw new Error('ERPNext-Benutzer hat sich geändert.');
+    if (data.profile.user !== user) throw new Error('Die ERPNext-Anmeldung konnte keinem eindeutigen Benutzer zugeordnet werden.');
     await store.update(s => {
-      if (s.timer) throw new Error('Bitte zuerst den laufenden Timer stoppen.');
-      return { ...s, ...data, connection, draft: { project: '', activity: data.activities[0] ?? '', description: '' },
-        recentProjects: [], lastSync: null };
+      if (s.timer && !oldConnection) throw new Error('Bitte zuerst den laufenden Timer stoppen.');
+      return oldConnection ? { ...s, ...data, connection } : {
+        ...s, ...data, connection, draft: { project: '', activity: data.activities[0] ?? '', description: '' },
+        recentProjects: [], lastSync: null,
+      };
     });
   } catch (error) {
-    await invoke('forget_connection', { connection }).catch(() => {});
+    if (authenticated && !oldConnection && clientId) {
+      await invoke('forget_connection', { connection: { server: origin, clientId } }).catch(() => {});
+    }
     throw error;
+  } finally {
+    browserSignInInProgress = false;
   }
 }
 
 export async function disconnect() {
+  if (browserSignInInProgress) throw new Error('Bitte zuerst die Browser-Anmeldung abschließen.');
   const { connection, timer } = store.get();
   if (!connection) return;
   if (timer) throw new Error('Bitte zuerst den laufenden Timer stoppen.');
   if (isSyncing()) throw new Error('Die Synchronisation läuft noch. Bitte kurz warten.');
   if (native) await invoke('forget_connection', { connection });
   await store.update(s => ({ ...s, connection: null, profile: null, projects: localProjects, activities: localActivities,
+    browserClients: 'clientId' in connection ? { ...s.browserClients, [connection.server]: connection.clientId } : s.browserClients,
     draft: initialState().draft, recentProjects: [], lastSync: null }));
 }

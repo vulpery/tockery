@@ -15,9 +15,14 @@ pnpm tauri dev
 
 ## ERPNext verbinden
 
-In **Einstellungen** die ERPNext-Domain, API-Key und API-Secret des eigenen Benutzers hinterlegen. Das Secret wird im Betriebssystem-Keyring gespeichert. Die ERPNext-Systemzeitzone lässt sich in den Einstellungen separat einstellen.
+Unter **Einstellungen** die **ERPNext-Domain** eingeben und **Mit ERPNext anmelden** wählen. Im Standardbrowser erscheint die ERPNext-Anmeldeseite mit dem dort eingerichteten SSO-Anbieter. Tockery speichert die Sitzung im Betriebssystem-Keyring und verwendet die Anmeldung für den eigenen ERPNext-Benutzer. Die ERPNext-Systemzeitzone lässt sich in den Einstellungen separat einstellen.
 
-ERPNext erfordert genau einen aktiven und lesbaren Employee mit passender Benutzerzuordnung sowie Zugriff auf Project, Activity Type und Timesheet.
+Für die Administration gibt es zwei Möglichkeiten, die Domain-Anmeldung bereitzustellen.
+
+- **Dynamische Registrierung:** In ERPNext unter **OAuth Settings** die Option **Enable Dynamic Client Registration** aktivieren, sofern die eingesetzte Frappe-Version öffentliche Desktop-Clients mit Loopback-Rücksprung unterstützt. Tockery registriert sich beim ersten Anmelden automatisch und speichert die öffentliche Client-ID für diese Domain. [Frappe OAuth2](https://docs.frappe.io/framework/oauth2)
+- **Firmen-Build mit festem Client:** Einen öffentlichen **OAuth Client** mit Grant Type **Authorization Code**, Response Type **Code** und Scope **all** anlegen. Als **Redirect URI** und **Default Redirect URI** exakt `http://127.0.0.1:49167/oauth/callback` eintragen. Den Build mit `TOCKERY_ERPNEXT_URL=https://erp.example.com TOCKERY_OAUTH_CLIENT_ID=oeffentliche-client-id` konfigurieren, zum Beispiel vor `pnpm tauri build`. Die Vorgabe gilt ausschließlich für diese Domain. [Frappe OAuth 2](https://docs.frappe.io/framework/user/en/guides/integration/rest_api/oauth-2)
+
+Der lokale Port 49167 muss während der Browser-Anmeldung frei sein. ERPNext erfordert genau einen aktiven und lesbaren Employee mit passender Benutzerzuordnung sowie Zugriff auf Project, Activity Type und Timesheet. Bestehende API-Key-Verbindungen funktionieren weiter. Um sie umzustellen, die Verbindung trennen und mit demselben Benutzer im Browser anmelden. Lokal erfasste Zeiten und serverbezogene Zeiten bleiben in getrennten Arbeitsbereichen.
 
 Tockery synchronisiert automatisch nach Änderungen, beim Start und in regelmäßigen Abständen. Ein neuer Eintrag ergibt einen Timesheet-Entwurf mit einer Zeitzeile. Die App lädt zugängliche Zeiten des Mitarbeiters aus den letzten 90 Tagen und aktualisiert bereits bekannte Timesheets. Bearbeiten und Löschen sind auf eigene Entwürfe begrenzt. ERPNext prüft die Berechtigungen und führt den Freigabeworkflow aus.
 
