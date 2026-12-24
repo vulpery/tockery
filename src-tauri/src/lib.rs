@@ -4,11 +4,17 @@ use reqwest::{Client, Method, Url};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::{io::Write, time::Duration};
+use tauri::Manager;
+
+#[cfg(desktop)]
 use tauri::{
-    Emitter, Manager,
+    Emitter,
     menu::{Menu, MenuItem},
     tray::TrayIconBuilder,
 };
+
+#[cfg(target_os = "android")]
+use keyring_core as keyring;
 
 #[derive(Clone, Deserialize)]
 struct Connection {
@@ -247,63 +253,31 @@ fn save_state(app: tauri::AppHandle, data: Value) -> Result<(), String> {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    tauri::Builder::default()
+    let builder = tauri::Builder::default();
+    #[cfg(desktop)]
+    let builder = builder
         .plugin(tauri_plugin_single_instance::init(|app, _, _| {
             if let Some(window) = app.get_webview_window("main") {
                 let _ = window.show();
                 let _ = window.set_focus();
             }
         }))
-        .setup(|app| {
-            let show = MenuItem::with_id(app, "show", "Tockery öffnen", true, None::<&str>)?;
-            let timer =
-                MenuItem::with_id(app, "timer", "Timer starten / stoppen", true, None::<&str>)?;
-            let quit = MenuItem::with_id(app, "quit", "Tockery beenden", true, None::<&str>)?;
-            let menu = Menu::with_items(app, &[&show, &timer, &quit])?;
-            let mut tray = TrayIconBuilder::new()
-                .tooltip("Tockery · Zeit für gute Arbeit")
-                .menu(&menu)
-                .on_menu_event(|app, event| match event.id.as_ref() {
-                    "quit" => app.exit(0),
-                    "timer" => {
-                        let _ = app.emit("toggle-timer", ());
-                    }
-                    "show" => {
-                        if let Some(w) = app.get_webview_window("main") {
-                            let _ = w.show();
-                            let _ = w.set_focus();
-                        }
-                    }
-                    _ => (),
-                });
-            #[cfg(target_os = "macos")]
-            {
-                tray = tray
-                    .icon(tauri::include_image!(
-                        "icons/tray/tockery-tray-black-32.png"
-                    ))
-                    .icon_as_template(true);
-            }
-            #[cfg(not(target_os = "macos"))]
-            {
-                tray = tray.icon(tauri::include_image!(
-                    "icons/tray/tockery-tray-white-32.png"
-                ));
-            }
-            // Without a tray, keep normal close behavior so the app stays accessible.
-            if tray.build(app).is_ok() {
-                if let Some(window) = app.get_webview_window("main") {
-                    let handle = window.clone();
-                    window.on_window_event(move |event| {
-                        if let tauri::WindowEvent::CloseRequested { api, .. } = event {
-                            api.prevent_close();
-                            let _ = handle.hide();
-                        }
-                    });
-                }
-            }
+        .setup(setup_desktop);
+    #[cfg(mobile)]
+    let builder = builder
+        .plugin(tauri_plugin_deep_link::init())
+        .plugin(
+            tauri_plugin_opener::Builder::new()
+                .open_js_links_on_click(false)
+                .build(),
+        )
+        .setup(|_| {
+            #[cfg(target_os = "android")]
+            keyring_core::set_default_store(android_native_keyring_store::Store::new()?);
             Ok(())
-        })
+        });
+
+    builder
         .invoke_handler(tauri::generate_handler![
             browser_login::register_browser_client,
             browser_login::connect_browser,
@@ -314,6 +288,57 @@ pub fn run() {
         ])
         .run(tauri::generate_context!())
         .expect("Tockery konnte nicht gestartet werden");
+}
+
+#[cfg(desktop)]
+fn setup_desktop(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
+    let show = MenuItem::with_id(app, "show", "Tockery öffnen", true, None::<&str>)?;
+    let timer = MenuItem::with_id(app, "timer", "Timer starten / stoppen", true, None::<&str>)?;
+    let quit = MenuItem::with_id(app, "quit", "Tockery beenden", true, None::<&str>)?;
+    let menu = Menu::with_items(app, &[&show, &timer, &quit])?;
+    let mut tray = TrayIconBuilder::new()
+        .tooltip("Tockery · Zeit für gute Arbeit")
+        .menu(&menu)
+        .on_menu_event(|app, event| match event.id.as_ref() {
+            "quit" => app.exit(0),
+            "timer" => {
+                let _ = app.emit("toggle-timer", ());
+            }
+            "show" => {
+                if let Some(w) = app.get_webview_window("main") {
+                    let _ = w.show();
+                    let _ = w.set_focus();
+                }
+            }
+            _ => (),
+        });
+    #[cfg(target_os = "macos")]
+    {
+        tray = tray
+            .icon(tauri::include_image!(
+                "icons/tray/tockery-tray-black-32.png"
+            ))
+            .icon_as_template(true);
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        tray = tray.icon(tauri::include_image!(
+            "icons/tray/tockery-tray-white-32.png"
+        ));
+    }
+    // Without a tray, keep normal close behavior so the app stays accessible.
+    if tray.build(app).is_ok() {
+        if let Some(window) = app.get_webview_window("main") {
+            let handle = window.clone();
+            window.on_window_event(move |event| {
+                if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                    api.prevent_close();
+                    let _ = handle.hide();
+                }
+            });
+        }
+    }
+    Ok(())
 }
 
 #[cfg(test)]

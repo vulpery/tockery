@@ -8,13 +8,71 @@ use oauth2::{
 };
 use reqwest::Url;
 use serde::{Deserialize, Serialize};
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+#[cfg(desktop)]
+use std::time::Instant;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
+#[cfg(desktop)]
 use tauri::Manager;
+#[cfg(desktop)]
 use tiny_http::{Header, Method, Response, Server};
 
+#[cfg(desktop)]
 const CALLBACK: &str = "http://127.0.0.1:49167/oauth/callback";
 const CALLBACK_PATH: &str = "/oauth/callback";
 const LOGIN_TIMEOUT: Duration = Duration::from_secs(180);
+
+#[cfg(desktop)]
+fn browser_redirect(_app: &tauri::AppHandle) -> Result<String, String> {
+    Ok(CALLBACK.into())
+}
+
+#[cfg(mobile)]
+fn browser_redirect(app: &tauri::AppHandle) -> Result<String, String> {
+    let settings = app
+        .config()
+        .plugins
+        .0
+        .get("deep-link")
+        .and_then(|plugin| plugin.get("mobile"))
+        .and_then(serde_json::Value::as_array)
+        .and_then(|links| {
+            links.iter().find(|link| {
+                link["appLink"].as_bool() == Some(true)
+                    && link["path"].as_array().is_some_and(|paths| {
+                        paths
+                            .iter()
+                            .any(|path| path.as_str() == Some(CALLBACK_PATH))
+                    })
+                    && link["scheme"].as_array().is_some_and(|schemes| {
+                        schemes
+                            .iter()
+                            .any(|scheme| scheme.as_str() == Some("https"))
+                    })
+            })
+        });
+    let host = settings
+        .and_then(|link| link["host"].as_str())
+        .ok_or("Die HTTPS-Rücksprungadresse für die mobile Anmeldung fehlt in diesem Build.")?;
+    mobile_redirect(host).map(|url| url.to_string())
+}
+
+#[cfg(any(mobile, test))]
+fn mobile_redirect(host: &str) -> Result<Url, String> {
+    let url = Url::parse(&format!("https://{host}{CALLBACK_PATH}"))
+        .map_err(|_| "Ungültige mobile Rücksprungadresse.")?;
+    if url.host_str() != Some(host)
+        || url.path() != CALLBACK_PATH
+        || url.port().is_some()
+        || !url.username().is_empty()
+        || url.password().is_some()
+        || url.query().is_some()
+        || url.fragment().is_some()
+        || !host.contains('.')
+    {
+        return Err("Ungültige mobile Rücksprungadresse.".into());
+    }
+    Ok(url)
+}
 
 // Serialize refreshes so parallel catalog requests cannot rotate the same token twice.
 pub(crate) static CREDENTIAL_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
@@ -30,23 +88,28 @@ struct PublicRegistration {
 }
 
 #[tauri::command]
-pub(crate) async fn register_browser_client(server: String) -> Result<String, String> {
+pub(crate) async fn register_browser_client(
+    app: tauri::AppHandle,
+    server: String,
+) -> Result<String, String> {
     let base = server_url(&server)?;
+    let redirect = browser_redirect(&app)?;
+    #[cfg(desktop)]
+    let company_client = option_env!("TOCKERY_OAUTH_CLIENT_ID");
+    #[cfg(mobile)]
+    let company_client = option_env!("TOCKERY_MOBILE_OAUTH_CLIENT_ID");
     // A company build can use a centrally registered client for this exact origin.
-    if let (Some(site), Some(client_id)) = (
-        option_env!("TOCKERY_ERPNEXT_URL"),
-        option_env!("TOCKERY_OAUTH_CLIENT_ID"),
-    ) {
+    if let (Some(site), Some(client_id)) = (option_env!("TOCKERY_ERPNEXT_URL"), company_client) {
         if server_url(site).is_ok_and(|configured| configured == base)
             && !client_id.trim().is_empty()
         {
             return Ok(client_id.trim().to_owned());
         }
     }
-    request_registration(base).await
+    request_registration(base, &redirect).await
 }
 
-async fn request_registration(base: Url) -> Result<String, String> {
+async fn request_registration(base: Url, redirect: &str) -> Result<String, String> {
     let endpoint = base
         .join(REGISTRATION_PATH)
         .map_err(|_| "Ungültiger ERPNext-Endpunkt.")?;
@@ -55,7 +118,7 @@ async fn request_registration(base: Url) -> Result<String, String> {
         .header("Accept", "application/json")
         .json(&serde_json::json!({
             "client_name": "Tockery",
-            "redirect_uris": [CALLBACK],
+            "redirect_uris": [redirect],
             "token_endpoint_auth_method": "none",
             "grant_types": ["authorization_code", "refresh_token"],
             "response_types": ["code"],
@@ -84,7 +147,7 @@ async fn request_registration(base: Url) -> Result<String, String> {
     Ok(registration.client_id.trim().to_owned())
 }
 
-fn client(connection: &Connection) -> Result<OAuthClient, String> {
+fn client(connection: &Connection, redirect: Option<&str>) -> Result<OAuthClient, String> {
     let Auth::Browser { client_id } = &connection.auth else {
         return Err("Für die Browser-Anmeldung fehlt die OAuth-Client-ID.".into());
     };
@@ -101,11 +164,17 @@ fn client(connection: &Connection) -> Result<OAuthClient, String> {
         .map_err(|_| "Ungültiger OAuth-Autorisierungsendpunkt.")?;
     let token_url = TokenUrl::new(endpoint("api/method/frappe.integrations.oauth2.get_token")?)
         .map_err(|_| "Ungültiger OAuth-Tokenendpunkt.")?;
-    Ok(BasicClient::new(ClientId::new(client_id.clone()))
+    let client = BasicClient::new(ClientId::new(client_id.clone()))
         .set_auth_type(AuthType::RequestBody)
         .set_auth_uri(auth_url)
-        .set_token_uri(token_url)
-        .set_redirect_uri(RedirectUrl::new(CALLBACK.to_owned()).expect("valid loopback URI")))
+        .set_token_uri(token_url);
+    match redirect {
+        Some(redirect) => Ok(client.set_redirect_uri(
+            RedirectUrl::new(redirect.to_owned())
+                .map_err(|_| "Ungültige Rücksprungadresse für ERPNext.")?,
+        )),
+        None => Ok(client),
+    }
 }
 
 enum Callback {
@@ -113,12 +182,17 @@ enum Callback {
     Denied,
 }
 
+#[cfg(desktop)]
 fn parse_callback(target: &str, state: &str) -> Option<Callback> {
     let (path, query) = target.split_once('?')?;
     if path != CALLBACK_PATH {
         return None;
     }
     let uri = Url::parse(&format!("{CALLBACK}?{query}")).ok()?;
+    decode_callback(&uri, state)
+}
+
+fn decode_callback(uri: &Url, state: &str) -> Option<Callback> {
     let states: Vec<_> = uri
         .query_pairs()
         .filter(|(k, _)| k == "state")
@@ -141,15 +215,18 @@ fn parse_callback(target: &str, state: &str) -> Option<Callback> {
     Some(Callback::Code(codes[0].to_string()))
 }
 
+#[cfg(desktop)]
 fn authorize_in_browser(url: Url, state: String) -> Result<String, String> {
     // Frappe versions with exact redirect matching need a registered, fixed port.
     let server = Server::http("127.0.0.1:49167").map_err(|_| {
         "Der lokale Anmeldeport 49167 ist belegt. Bitte erneut versuchen.".to_string()
     })?;
-    open::that(url.as_str()).map_err(|_| "Der Standardbrowser konnte nicht geöffnet werden.")?;
+    tauri_plugin_opener::open_url(url.as_str(), None::<&str>)
+        .map_err(|_| "Der Standardbrowser konnte nicht geöffnet werden.")?;
     wait_for_callback(&server, &state, LOGIN_TIMEOUT)
 }
 
+#[cfg(desktop)]
 fn wait_for_callback(server: &Server, state: &str, timeout: Duration) -> Result<String, String> {
     let deadline = Instant::now() + timeout;
     while let Some(remaining) = deadline.checked_duration_since(Instant::now()) {
@@ -192,6 +269,60 @@ fn wait_for_callback(server: &Server, state: &str, timeout: Duration) -> Result<
         }
     }
     Err("Die Browser-Anmeldung wurde nicht innerhalb von drei Minuten abgeschlossen.".into())
+}
+
+#[cfg(any(mobile, test))]
+fn parse_app_link(link: &Url, expected: &Url, state: &str) -> Option<Callback> {
+    if link.origin() != expected.origin()
+        || link.path() != expected.path()
+        || !link.username().is_empty()
+        || link.password().is_some()
+        || link.fragment().is_some()
+    {
+        return None;
+    }
+    decode_callback(link, state)
+}
+
+#[cfg(mobile)]
+async fn authorize_in_mobile_browser(
+    app: &tauri::AppHandle,
+    url: Url,
+    redirect: &str,
+    state: String,
+) -> Result<String, String> {
+    use tauri::Listener;
+    use tauri_plugin_deep_link::DeepLinkExt;
+    use tauri_plugin_opener::OpenerExt;
+
+    let expected = Url::parse(redirect).map_err(|_| "Ungültige mobile Rücksprungadresse.")?;
+    let (send, receive) = tokio::sync::oneshot::channel();
+    let pending = std::sync::Mutex::new(Some(send));
+    let listener = app.deep_link().on_open_url(move |event| {
+        let callback = event
+            .urls()
+            .iter()
+            .find_map(|link| parse_app_link(link, &expected, &state));
+        if let Some(callback) = callback {
+            if let Some(send) = pending.lock().ok().and_then(|mut slot| slot.take()) {
+                let _ = send.send(callback);
+            }
+        }
+    });
+    let outcome = match app.opener().open_url(url.to_string(), None::<&str>) {
+        Ok(()) => tokio::time::timeout(LOGIN_TIMEOUT, receive)
+            .await
+            .map_err(|_| "Die Browser-Anmeldung ist abgelaufen. Bitte erneut anmelden.")
+            .and_then(|received| {
+                received.map_err(|_| "Der Rücksprung aus dem Browser ist fehlgeschlagen.")
+            }),
+        Err(_) => Err("Der Standardbrowser konnte nicht geöffnet werden."),
+    };
+    app.unlisten(listener);
+    match outcome? {
+        Callback::Code(code) => Ok(code),
+        Callback::Denied => Err("Die Browser-Anmeldung wurde abgebrochen.".into()),
+    }
 }
 
 #[derive(Serialize, Deserialize)]
@@ -251,7 +382,7 @@ pub(crate) async fn authorization(connection: &Connection) -> Result<String, Str
     let refresh_token = tokens
         .refresh_token
         .ok_or("Die ERPNext-Sitzung ist abgelaufen. Bitte erneut im Browser anmelden.")?;
-    let response = client(connection)?.exchange_refresh_token(&RefreshToken::new(refresh_token.clone()))
+    let response = client(connection, None)?.exchange_refresh_token(&RefreshToken::new(refresh_token.clone()))
         .request_async(&http_client()?).await
         .map_err(|_| "Die ERPNext-Sitzung konnte nicht verlängert werden. Bitte bei Bedarf erneut im Browser anmelden.")?;
     let updated = StoredTokens::from_response(&response, Some(refresh_token));
@@ -265,18 +396,22 @@ pub(crate) async fn connect_browser(
     connection: Connection,
     expected_user: Option<String>,
 ) -> Result<String, String> {
-    let client = client(&connection)?;
+    let redirect = browser_redirect(&app)?;
+    let client = client(&connection, Some(&redirect))?;
     let (challenge, verifier) = PkceCodeChallenge::new_random_sha256();
     let (url, state) = client
         .authorize_url(CsrfToken::new_random)
         .add_scope(Scope::new("all".to_owned()))
         .set_pkce_challenge(challenge)
         .url();
+    #[cfg(desktop)]
     let code = tauri::async_runtime::spawn_blocking(move || {
         authorize_in_browser(url, state.secret().clone())
     })
     .await
     .map_err(|_| "Die Browser-Anmeldung konnte nicht gestartet werden.")??;
+    #[cfg(mobile)]
+    let code = authorize_in_mobile_browser(&app, url, &redirect, state.secret().clone()).await?;
     let response = client.exchange_code(AuthorizationCode::new(code)).set_pkce_verifier(verifier)
         .request_async(&http_client()?).await
         .map_err(|_| "ERPNext hat die Anmeldung nicht akzeptiert. Bitte OAuth-Client-ID und Rücksprungadresse prüfen.")?;
@@ -290,6 +425,7 @@ pub(crate) async fn connect_browser(
     }
     let _guard = CREDENTIAL_LOCK.lock().await;
     tokens.save(&connection).await?;
+    #[cfg(desktop)]
     if let Some(window) = app.get_webview_window("main") {
         let _ = window.show();
         let _ = window.set_focus();
@@ -297,9 +433,30 @@ pub(crate) async fn connect_browser(
     Ok(user)
 }
 
-#[cfg(test)]
+#[cfg(all(test, desktop))]
 mod tests {
     use super::*;
+
+    #[test]
+    fn mobile_accepts_only_the_configured_https_app_link_with_the_current_state() {
+        let expected = mobile_redirect("login.example.test").unwrap();
+        assert!(mobile_redirect("malicious.example.test/path").is_err());
+        assert!(mobile_redirect("login.example.test:8443").is_err());
+        for incoming in [
+            "http://login.example.test/oauth/callback?code=ok&state=session",
+            "https://another.example.test/oauth/callback?code=ok&state=session",
+            "https://login.example.test/oauth/other?code=ok&state=session",
+            "https://login.example.test/oauth/callback?code=ok&state=old",
+            "https://login.example.test/oauth/callback?code=ok&state=session#fragment",
+        ] {
+            assert!(parse_app_link(&Url::parse(incoming).unwrap(), &expected, "session").is_none());
+        }
+        let valid =
+            Url::parse("https://login.example.test/oauth/callback?code=ok&state=session").unwrap();
+        assert!(
+            matches!(parse_app_link(&valid, &expected, "session"), Some(Callback::Code(code)) if code == "ok")
+        );
+    }
 
     #[test]
     fn domain_registration_requests_a_public_client_and_handles_a_disabled_endpoint() {
@@ -332,10 +489,10 @@ mod tests {
         });
         tauri::async_runtime::block_on(async {
             assert_eq!(
-                request_registration(base.clone()).await.unwrap(),
+                request_registration(base.clone(), CALLBACK).await.unwrap(),
                 "test-public-client"
             );
-            let error = request_registration(base).await.unwrap_err();
+            let error = request_registration(base, CALLBACK).await.unwrap_err();
             assert!(error.contains("noch nicht eingerichtet"));
         });
         provider.join().unwrap();
@@ -410,7 +567,7 @@ mod tests {
         });
         tauri::async_runtime::block_on(async {
             let http = http_client().unwrap();
-            let oauth = client(&connection).unwrap();
+            let oauth = client(&connection, Some(CALLBACK)).unwrap();
             let (challenge, verifier) = PkceCodeChallenge::new_random_sha256();
             let (authorize, _) = oauth
                 .authorize_url(CsrfToken::new_random)

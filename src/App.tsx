@@ -87,11 +87,14 @@ export default function App() {
     };
     poll();
     const id = setInterval(poll, 15_000);
+    const foreground = () => { if (!document.hidden) poll(); };
+    document.addEventListener('visibilitychange', foreground);
     window.addEventListener('focus', poll);
     window.addEventListener('online', poll);
     return () => {
       active = false;
       clearInterval(id);
+      document.removeEventListener('visibilitychange', foreground);
       window.removeEventListener('focus', poll);
       window.removeEventListener('online', poll);
     };
@@ -108,8 +111,8 @@ export default function App() {
   return <TooltipProvider><div className="app">
     <nav aria-label="Hauptnavigation">
       <div className="brand"><img src="/tockery-icon.svg" alt="" />Tockery</div>
-      {views.map(([id, label, Icon]) => <Button variant="ghost" className="justify-start" key={id} aria-current={view === id ? 'page' : undefined} onClick={() => setView(id)}><Icon size={18} />{label}
-        {id === 'tracker' && state.timer && view !== 'tracker' && <span className="mini">{duration(now - state.timer.start)}</span>}</Button>)}
+      <div className="nav-tabs">{views.map(([id, label, Icon]) => <Button variant="ghost" className="justify-start" key={id} aria-current={view === id ? 'page' : undefined} onClick={() => setView(id)}><Icon size={18} /><span className="nav-label">{label}</span>
+        {id === 'tracker' && state.timer && view !== 'tracker' && <span className="mini">{duration(now - state.timer.start)}</span>}</Button>)}</div>
       <div className="connection">{state.connection
         ? <Button variant="ghost" onClick={() => void sync()} disabled={syncing} title={syncError || 'Mit ERPNext abgleichen'} className={syncError ? 'justify-start failed' : 'justify-start'}><RefreshCw size={16} />{syncLabel}</Button>
         : <Button variant="ghost" onClick={() => setView('settings')}>Nicht mit ERPNext verbunden</Button>}</div>
