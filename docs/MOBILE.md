@@ -2,6 +2,10 @@
 
 Die mobilen Apps verwenden denselben Tracker, dieselben Zeiteinträge und dieselbe ERPNext-Synchronisation wie die Desktop-App. Die Navigation sitzt auf kleinen Bildschirmen unten. Der geräteübergreifende Timer wird beim Wechsel in den Vordergrund neu abgefragt. Für den laufenden Timer ist kein Hintergrunddienst nötig.
 
+## Timer-Benachrichtigung (Android)
+
+Solange ein Timer läuft, zeigt Android eine dauerhafte, lautlose Benachrichtigung. Sie enthält Beschreibung, Projekt, Tätigkeit, Aufgabe und Startzeit. Die Laufzeit zählt Android selbst weiter, auch wenn Tockery im Hintergrund oder geschlossen ist. Ein Tippen öffnet die App. Beim ersten Timerstart fragt Android ab Version 13 nach der Erlaubnis für Benachrichtigungen. Auf dem Sperrbildschirm blendet Android Projektdetails gemäß den Systemeinstellungen aus. Wird ein gemeinsamer Timer auf einem anderen Gerät gestoppt, verschwindet die Benachrichtigung erst, wenn Tockery den Timer wieder abfragt. Der native Teil liegt als lokales Tauri-Plugin in `src-tauri/plugins/timer-notification`.
+
 ## Mobile Browser-Anmeldung
 
 Für Android App Links und iOS Universal Links wird ein öffentlich erreichbarer HTTPS-Hostname benötigt, den ihr verwaltet. Der Pfad für beide Apps ist `/oauth/callback`. Setzt denselben Hostnamen für `init`, `dev` und `build`. Der Desktop-Build behält seinen lokalen OAuth-Rücksprung.

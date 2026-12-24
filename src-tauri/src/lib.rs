@@ -15,6 +15,8 @@ use tauri::{
 
 #[cfg(target_os = "android")]
 use keyring_core as keyring;
+#[cfg(target_os = "android")]
+use tauri_plugin_timer_notification::{RunningTimer, TimerNotificationExt};
 
 #[derive(Clone, Deserialize)]
 struct Connection {
@@ -251,6 +253,19 @@ fn save_state(app: tauri::AppHandle, data: Value) -> Result<(), String> {
     Ok(())
 }
 
+#[cfg(target_os = "android")]
+#[tauri::command]
+async fn timer_notification(app: tauri::AppHandle, timer: Option<RunningTimer>) -> Result<(), String> {
+    match timer {
+        Some(timer) => app.timer_notification().show(timer).await,
+        None => app.timer_notification().hide().await,
+    }
+}
+
+#[cfg(not(target_os = "android"))]
+#[tauri::command]
+fn timer_notification(_timer: Option<Value>) {}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let builder = tauri::Builder::default();
@@ -276,6 +291,8 @@ pub fn run() {
             keyring_core::set_default_store(android_native_keyring_store::Store::new()?);
             Ok(())
         });
+    #[cfg(target_os = "android")]
+    let builder = builder.plugin(tauri_plugin_timer_notification::init());
 
     builder
         .invoke_handler(tauri::generate_handler![
@@ -284,7 +301,8 @@ pub fn run() {
             erp_request,
             forget_connection,
             load_state,
-            save_state
+            save_state,
+            timer_notification
         ])
         .run(tauri::generate_context!())
         .expect("Tockery konnte nicht gestartet werden");

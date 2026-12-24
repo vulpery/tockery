@@ -41,6 +41,7 @@ tauri-plugin-deep-link = "2"
 [target.'cfg(target_os = "android")'.dependencies]
 android-native-keyring-store = "2"
 keyring-core = "1"
+tauri-plugin-timer-notification = { path = "plugins/timer-notification" }
 
 
 # Read the optimization guideline for more details: https://tauri.app/concept/size/#cargo-configuration
