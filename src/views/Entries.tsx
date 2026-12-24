@@ -14,7 +14,7 @@ export function Entries(props: ViewProps) {
   const names = new Map(state.projects.map(p => [p.id, `${p.name} ${p.customer}`]));
   const days = new Map<string, Entry[]>();
   for (const entry of entriesOf(state).sort((a, b) => b.start - a.start)) {
-    if (!`${entry.description} ${entry.activity} ${entry.project} ${names.get(entry.project) ?? ''}`.toLowerCase().includes(needle)) continue;
+    if (!`${entry.description} ${entry.activity} ${entry.project} ${entry.task ?? ''} ${names.get(entry.project) ?? ''}`.toLowerCase().includes(needle)) continue;
     const key = dayKey(entry.start);
     days.set(key, [...(days.get(key) ?? []), entry]);
   }

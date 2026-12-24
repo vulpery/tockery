@@ -6,7 +6,7 @@ const connectionSchema = z.union([
 ]);
 const profileSchema = z.object({ user: z.string(), employee: z.string(), name: z.string(), company: z.string() });
 const projectSchema = z.object({ id: z.string(), name: z.string(), customer: z.string().default('') });
-const fieldsSchema = z.object({ project: z.string(), activity: z.string(), description: z.string() });
+const fieldsSchema = z.object({ project: z.string(), activity: z.string(), description: z.string(), task: z.string().optional() });
 const remoteSchema = z.object({ name: z.string(), row: z.string(), modified: z.string(), docstatus: z.number(), owner: z.string(), workflow: z.string().optional() });
 export const entrySchema = fieldsSchema.extend({
   id: z.string(), scope: z.string(), start: z.number().finite(), end: z.number().finite(),

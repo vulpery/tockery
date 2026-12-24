@@ -9,6 +9,7 @@ import { useState, type FormEvent, type ReactNode } from 'react';
 import { errorText, saveEntry, stopTimer, toggleProjectFavorite, type Times } from '../actions';
 import { dateInput, dayKey, duration, type AppState, type Entry, type Fields } from '../model';
 import { ActivitySelect, ProjectPicker } from './ProjectPicker';
+import { TaskPicker } from './TaskPicker';
 
 function Modal({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
   return <Dialog open onOpenChange={open => { if (!open) onClose(); }}>
@@ -37,7 +38,7 @@ export function resolveTimes(date: string, from: string, to: string, original?: 
 export function EntryDialog({ state, request, onClose, onSaved }: { state: AppState; request: FormRequest; onClose: () => void; onSaved: () => void }) {
   const original = request.kind === 'edit' ? request.entry : request.kind === 'timer' ? request.times : undefined;
   const source = request.kind === 'edit' ? request.entry : request.kind === 'timer' ? request.fields : { ...state.draft, description: '' };
-  const [fields, setFields] = useState<Fields>({ project: source.project, activity: source.activity, description: source.description });
+  const [fields, setFields] = useState<Fields>({ project: source.project, activity: source.activity, description: source.description, task: source.task });
   const [date, setDate] = useState(original ? dayKey(original.start) : request.kind === 'new' ? request.day : '');
   const [from, setFrom] = useState(original ? clock(original.start) : '');
   const [to, setTo] = useState(original ? clock(original.end) : '');
@@ -61,10 +62,13 @@ export function EntryDialog({ state, request, onClose, onSaved }: { state: AppSt
     <Label htmlFor="f-text">Beschreibung</Label>
     <Textarea id="f-text" autoFocus rows={2} value={fields.description} onChange={e => setFields({ ...fields, description: e.target.value })} />
     <div className="grid2">
-      <div><Label htmlFor="f-project">Projekt</Label><ProjectPicker id="f-project" state={state} value={fields.project} onChange={project => setFields({ ...fields, project })}
+      <div><Label htmlFor="f-project">Projekt</Label><ProjectPicker id="f-project" state={state} value={fields.project} onChange={project => setFields({ ...fields, project, task: fields.project === project ? fields.task : undefined })}
         onToggleFavorite={project => { void toggleProjectFavorite(project).catch(err => setError(errorText(err))); }} /></div>
       <div><Label htmlFor="f-activity">Tätigkeit</Label><ActivitySelect id="f-activity" activities={state.activities} value={fields.activity} onChange={activity => setFields({ ...fields, activity })} /></div>
     </div>
+    {state.connection && fields.project && <div className="mt-3">
+      <TaskPicker state={state} project={fields.project} value={fields.task} onChange={task => setFields({ ...fields, task })} />
+    </div>}
     <div className="grid3">
       <div><Label htmlFor="f-date">Datum</Label><Input id="f-date" type="date" required max={dayKey(Date.now())} value={date} onChange={e => setDate(e.target.value)} /></div>
       <div><Label htmlFor="f-from">Von</Label><Input id="f-from" type="time" required placeholder="HH:MM" value={from} onChange={e => setFrom(e.target.value)} /></div>
