@@ -1,0 +1,15 @@
+[package]
+name = "tauri-plugin-timer-notification"
+version = "0.1.0"
+description = "Laufender Tockery-Timer als Android-Benachrichtigung"
+authors = ["Vulpery"]
+edition = "2024"
+publish = false
+links = "tauri-plugin-timer-notification"
+
+[dependencies]
+tauri = { version = "2", features = [] }
+serde = { version = "1", features = ["derive"] }
+
+[build-dependencies]
+tauri-plugin = { version = "2", features = ["build"] }

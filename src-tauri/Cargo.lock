@@ -4064,6 +4064,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "tauri-plugin-timer-notification"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "tauri",
+ "tauri-plugin",
+]
+
+[[package]]
 name = "tauri-runtime"
 version = "2.13.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4306,6 +4315,7 @@ dependencies = [
  "tauri-plugin-deep-link",
  "tauri-plugin-opener",
  "tauri-plugin-single-instance",
+ "tauri-plugin-timer-notification",
  "tempfile",
  "tiny_http",
  "tokio",

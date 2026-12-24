@@ -12,6 +12,7 @@ import { pendingCount } from './erp';
 import { duration, scopeOf, sharedTimerEnabled, type AppState } from './model';
 import { native, store } from './store';
 import { refreshSharedTimer } from './sharedTimer';
+import { showTimerNotice, timerNotice } from './timerNotification';
 import { Entries } from './views/Entries';
 import { Reports } from './views/Reports';
 import { Settings } from './views/Settings';
@@ -100,6 +101,8 @@ export default function App() {
       window.removeEventListener('online', poll);
     };
   }, [loaded, shared, scope]);
+  const notice = loaded && native ? JSON.stringify(timerNotice(state)) : '';
+  useEffect(() => { if (notice) showTimerNotice(JSON.parse(notice)); }, [notice]);
   useEffect(() => { document.documentElement.dataset.theme = state.theme; }, [state.theme]);
 
   if (fatal) return <main className="fatal"><h1>Daten konnten nicht geladen werden</h1><p>{fatal}</p></main>;
