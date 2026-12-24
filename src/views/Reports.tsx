@@ -15,7 +15,7 @@ export function Reports({ state }: ViewProps) {
   const max = Math.max(...totals, 1);
   const from = dayBounds(days[0])[0], to = dayBounds(days[6])[1];
   const projects = new Map<string, number>();
-  for (const e of all) { const ms = inRange(e, from, to); if (ms) projects.set(e.project, (projects.get(e.project) ?? 0) + ms); }
+  for (const e of all) { const ms = e.remote?.docstatus === 2 ? 0 : inRange(e, from, to); if (ms) projects.set(e.project, (projects.get(e.project) ?? 0) + ms); }
   const short = (day: string, options: Intl.DateTimeFormatOptions) => new Date(`${day}T12:00:00`).toLocaleDateString('de-DE', options);
 
   return <>

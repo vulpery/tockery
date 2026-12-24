@@ -3,11 +3,12 @@ import { TooltipProvider } from '@/components/ui/tooltip';
 import { Button } from '@/components/ui/button';
 import { listen } from '@tauri-apps/api/event';
 import { getCurrentWindow } from '@tauri-apps/api/window';
-import { ChartColumn, List, Settings as SettingsIcon, Timer, X } from 'lucide-react';
-import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
-import { errorText, startTimer, stopTimer } from './actions';
+import { ChartColumn, List, RefreshCw, Settings as SettingsIcon, Timer, X } from 'lucide-react';
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { errorText, runSync, startTimer, stopTimer } from './actions';
 import './App.css';
 import { ConfirmDialog, EntryDialog, type ConfirmRequest, type FormRequest } from './components/Dialogs';
+import { pendingCount } from './erp';
 import { duration, type AppState } from './model';
 import { native, store } from './store';
 import { Entries } from './views/Entries';
@@ -17,8 +18,8 @@ import { Tracker, useNow } from './views/Tracker';
 
 export type ViewProps = {
   state: AppState;
-  /** Runs an action, shows its error. */
-  run: (action: () => Promise<unknown>) => Promise<void>;
+  /** Runs an action, shows its error, and optionally syncs afterwards. */
+  run: (action: () => Promise<unknown>, sync?: boolean) => Promise<void>;
   edit: (request: FormRequest) => void;
   confirm: (request: ConfirmRequest) => void;
 };
@@ -30,19 +31,30 @@ export default function App() {
   const [fatal, setFatal] = useState('');
   const [view, setView] = useState<(typeof views)[number][0]>('tracker');
   const [error, setError] = useState('');
+  const [syncError, setSyncError] = useState('');
+  const [syncing, setSyncing] = useState(false);
   const [form, setForm] = useState<FormRequest | null>(null);
   const [question, setQuestion] = useState<ConfirmRequest | null>(null);
   const now = useNow(!!state.timer);
 
   useEffect(() => { store.load().then(() => setLoaded(true), e => setFatal(errorText(e))); }, []);
 
-  const run = useCallback(async (action: () => Promise<unknown>) => {
-    try { await action(); setError(''); } catch (e) { setError(errorText(e)); }
+  const again = useRef(false), active = useRef(false);
+  const sync = useCallback(async () => {
+    if (!store.get().connection) return;
+    if (active.current) { again.current = true; return; }
+    active.current = true; setSyncing(true);
+    try { do { again.current = false; await runSync(); } while (again.current); setSyncError(''); }
+    catch (e) { setSyncError(errorText(e)); }
+    finally { active.current = false; setSyncing(false); }
   }, []);
+  const run = useCallback(async (action: () => Promise<unknown>, thenSync = false) => {
+    try { await action(); setError(''); if (thenSync) void sync(); } catch (e) { setError(errorText(e)); }
+  }, [sync]);
   const toggle = useCallback(async (fromTray = false) => {
     const { timer } = store.get();
     try {
-      if (timer) { await stopTimer(); } else await startTimer();
+      if (timer) { await stopTimer(); void sync(); } else await startTimer();
       setError('');
     } catch (e) {
       setView('tracker');
@@ -50,34 +62,43 @@ export default function App() {
       else setError(errorText(e));
       if (fromTray) { const window = getCurrentWindow(); await window.show(); await window.setFocus(); }
     }
-  }, []);
+  }, [sync]);
 
   useEffect(() => {
     if (!loaded) return;
+    void sync();
+    const interval = setInterval(() => void sync(), 5 * 60000);
+    const online = () => void sync();
+    window.addEventListener('online', online);
     const unlisten = native ? listen('toggle-timer', () => void toggle(true)) : undefined;
-    return () => { void unlisten?.then(stop => stop()); };
-  }, [loaded, toggle]);
+    return () => { clearInterval(interval); window.removeEventListener('online', online); void unlisten?.then(stop => stop()); };
+  }, [loaded, sync, toggle]);
   useEffect(() => { document.documentElement.dataset.theme = state.theme; }, [state.theme]);
 
   if (fatal) return <main className="fatal"><h1>Daten konnten nicht geladen werden</h1><p>{fatal}</p></main>;
   if (!loaded) return null;
 
+  const waiting = pendingCount(state);
   const props: ViewProps = { state, run, edit: setForm, confirm: setQuestion };
+  const syncLabel = syncing ? 'Wird abgeglichen …' : syncError ? 'Abgleich fehlgeschlagen' : waiting ? `${waiting} ausstehend`
+    : state.lastSync ? `Abgeglichen ${new Date(state.lastSync).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })}` : 'Jetzt abgleichen';
   return <TooltipProvider><div className="app">
     <nav aria-label="Hauptnavigation">
       <div className="brand"><img src="/tockery-icon.svg" alt="" />Tockery</div>
       {views.map(([id, label, Icon]) => <Button variant="ghost" className="justify-start" key={id} aria-current={view === id ? 'page' : undefined} onClick={() => setView(id)}><Icon size={18} />{label}
         {id === 'tracker' && state.timer && view !== 'tracker' && <span className="mini">{duration(now - state.timer.start)}</span>}</Button>)}
-      <div className="connection">Lokale Zeiterfassung</div>
+      <div className="connection">{state.connection
+        ? <Button variant="ghost" onClick={() => void sync()} disabled={syncing} title={syncError || 'Mit ERPNext abgleichen'} className={syncError ? 'justify-start failed' : 'justify-start'}><RefreshCw size={16} />{syncLabel}</Button>
+        : <Button variant="ghost" onClick={() => setView('settings')}>Nicht mit ERPNext verbunden</Button>}</div>
     </nav>
     <main>
-      {error && <Alert variant="destructive" className="mb-3 flex items-center justify-between"><AlertDescription>{error}</AlertDescription><Button variant="ghost" size="icon-sm" className="icon" aria-label="Meldung schließen" onClick={() => setError('')}><X size={16} /></Button></Alert>}
+      {(error || syncError) && <Alert variant="destructive" className="mb-3 flex items-center justify-between"><AlertDescription>{error || syncError}</AlertDescription><Button variant="ghost" size="icon-sm" className="icon" aria-label="Meldung schließen" onClick={() => error ? setError('') : setSyncError('')}><X size={16} /></Button></Alert>}
       {view === 'tracker' && <Tracker {...props} toggle={() => void toggle()} />}
       {view === 'entries' && <Entries {...props} />}
       {view === 'reports' && <Reports {...props} />}
       {view === 'settings' && <Settings {...props} />}
     </main>
-    {form && <EntryDialog state={state} request={form} onClose={() => setForm(null)} onSaved={() => setForm(null)} />}
+    {form && <EntryDialog state={state} request={form} onClose={() => setForm(null)} onSaved={() => { setForm(null); void sync(); }} />}
     {question && <ConfirmDialog request={question} onClose={() => setQuestion(null)} />}
   </div></TooltipProvider>;
 }
