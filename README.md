@@ -1,11 +1,60 @@
-# Tauri + React + Typescript
+# Tockery
 
-This template should help get you started developing with Tauri, React and Typescript in Vite.
+Tockery ist die Desktop-Zeiterfassung für den Vulpery-Workflow mit ERPNext. Der [Funktionskatalog](docs/FUNKTIONSKATALOG.md) enthält den vollständigen Umfang von P0 bis P2.
 
-## Recommended IDE Setup
+## Lokal starten
 
-- [VS Code](https://code.visualstudio.com/) + [Tauri](https://marketplace.visualstudio.com/items?itemName=tauri-apps.tauri-vscode) + [rust-analyzer](https://marketplace.visualstudio.com/items?itemName=rust-lang.rust-analyzer)
+Vorausgesetzt sind Node.js, pnpm, Rust und die [Tauri-Systemabhängigkeiten](https://v2.tauri.app/start/prerequisites/). Unter Linux benötigt die ERPNext-Anmeldung zusätzlich einen verfügbaren Secret Service, etwa GNOME Keyring.
 
-## Produktumfang
+```sh
+pnpm install
+pnpm tauri dev
+```
 
-Der [Funktionskatalog](docs/FUNKTIONSKATALOG.md) beschreibt den geplanten MVP und die weiteren Ausbaustufen.
+`pnpm dev` startet die lokale Browser-Vorschau ohne ERPNext-Anmeldung. Der Frontend-Build läuft mit `pnpm build`, der Desktop-Build mit `pnpm tauri build`. Die UI nutzt React, [shadcn/ui](https://ui.shadcn.com/docs/installation/vite) und [Tailwind CSS](https://tailwindcss.com/docs/installation/using-vite). Die UI-Komponenten liegen in `src/components/ui`.
+
+## Android und iOS
+
+Die [Mobile-Anleitung](docs/MOBILE.md) beschreibt App-Links, OAuth und die mobilen Builds.
+
+## ERPNext verbinden
+
+Unter **Einstellungen** die **ERPNext-Domain** eingeben und **Mit ERPNext anmelden** wählen. Im Standardbrowser erscheint die ERPNext-Anmeldeseite mit dem dort eingerichteten SSO-Anbieter. Tockery speichert die Sitzung im Betriebssystem-Keyring und verwendet die Anmeldung für den eigenen ERPNext-Benutzer. Die ERPNext-Systemzeitzone lässt sich in den Einstellungen separat einstellen.
+
+Für die Administration gibt es zwei Möglichkeiten, die Domain-Anmeldung bereitzustellen.
+
+- **Dynamische Registrierung:** In ERPNext unter **OAuth Settings** die Option **Enable Dynamic Client Registration** aktivieren, sofern die eingesetzte Frappe-Version öffentliche Desktop-Clients mit Loopback-Rücksprung unterstützt. Tockery registriert sich beim ersten Anmelden automatisch und speichert die öffentliche Client-ID für diese Domain. [Frappe OAuth2](https://docs.frappe.io/framework/oauth2)
+- **Firmen-Build mit festem Client:** Einen öffentlichen **OAuth Client** mit Grant Type **Authorization Code**, Response Type **Code** und Scope **all** anlegen. Als **Redirect URI** und **Default Redirect URI** exakt `http://127.0.0.1:49167/oauth/callback` eintragen. Den Build mit `TOCKERY_ERPNEXT_URL=https://erp.example.com TOCKERY_OAUTH_CLIENT_ID=oeffentliche-client-id` konfigurieren, zum Beispiel vor `pnpm tauri build`. Die Vorgabe gilt ausschließlich für diese Domain. [Frappe OAuth 2](https://docs.frappe.io/framework/user/en/guides/integration/rest_api/oauth-2)
+
+Der lokale Port 49167 muss während der Browser-Anmeldung frei sein. ERPNext erfordert genau einen aktiven und lesbaren Employee mit passender Benutzerzuordnung sowie Zugriff auf Project, Activity Type und Timesheet. Bestehende API-Key-Verbindungen funktionieren weiter. Um sie umzustellen, die Verbindung trennen und mit demselben Benutzer im Browser anmelden. Lokal erfasste Zeiten und serverbezogene Zeiten bleiben in getrennten Arbeitsbereichen.
+
+Im Tracker und beim Nachtragen kannst du bei verbundenem ERPNext unter **Aufgabe** eine lesbare Aufgabe des gewählten Projekts verknüpfen. Dafür benötigt der ERPNext-Benutzer Zugriff auf Task. Die Angabe ist optional. [ERPNext-Timesheets](https://docs.frappe.io/erpnext/timesheets)
+
+Tockery synchronisiert automatisch nach Änderungen, beim Start und in regelmäßigen Abständen. Ein neuer Eintrag ergibt einen Timesheet-Entwurf mit einer Zeitzeile. Die App lädt zugängliche Zeiten des Mitarbeiters aus den letzten 90 Tagen und aktualisiert bereits bekannte Timesheets. Bearbeiten und Löschen sind auf eigene Entwürfe begrenzt. ERPNext prüft die Berechtigungen und führt den Freigabeworkflow aus.
+
+Die App übernimmt die ERPNext-Vorgaben für Abrechenbarkeit. Im ERPNext-Standard sind neue Zeitzeilen standardmäßig nicht abrechenbar. Abrechenbare Zeiten können in ERPNext markiert werden oder durch bestehende serverseitige Regeln gesetzt werden. ERPNext ermittelt die Abrechnungs- und Kostensätze. [ERPNext-Zeitzeile](https://github.com/frappe/erpnext/blob/version-15/erpnext/projects/doctype/timesheet_detail/timesheet_detail.json)
+
+Bei einer unterbrochenen Anlage sucht Tockery beim nächsten Sync nach der gespeicherten Tockery-ID im Timesheet-Feld `note`. Falls der Serverstand unklar bleibt, zeigt Tockery den lokalen Eintrag als **Unklar**. Beim Bearbeiten prüft ERPNext zusätzlich den Änderungszeitpunkt. Für das Löschen eines ganzen Timesheets prüft Tockery den Änderungszeitpunkt unmittelbar vor dem Löschen. Zwischen beiden Aufrufen kann ERPNext den Entwurf ändern, da der Standard-DELETE keinen bedingten Löschaufruf anbietet. [Frappe REST-API](https://docs.frappe.io/framework/user/en/api/rest)
+
+## Prüfung
+
+```sh
+pnpm test
+pnpm exec playwright install chromium --only-shell
+pnpm test:e2e
+cargo test --manifest-path src-tauri/Cargo.toml
+```
+
+Die automatisierten Sync-Tests nutzen eine lokale ERPNext-Nachbildung. Vor dem produktiven Einsatz ist ein Probelauf mit einem Test-Timesheet auf der Vulpery-Instanz nötig, um deren Berechtigungen, Zeitzone und Workflow zu prüfen.
+
+## Gemeinsamer ERPNext-Timer
+
+Tockery kann einen laufenden Timer als offene Timesheet-Zeile speichern. Andere angemeldete Geräte lesen den gleichen Entwurf beim Öffnen, bei Rückkehr zur App und etwa alle 15 Sekunden. Du kannst dieselbe Zeile in Tockery oder im ERPNext-Formular über **Resume Timer → Complete** beenden. Voraussetzung ist eine Online-Verbindung beim Starten und Stoppen.
+
+Einmalig auf der ERPNext-Instanz einrichten und zuerst auf einer Testinstanz prüfen:
+
+1. In **Customize Form → Timesheet** ein verborgenes und schreibgeschütztes **Data**-Feld mit Feldname `custom_tockery_running_user` anlegen. **Unique** aktivieren und keinen Standardwert setzen. Der eindeutige Datenbankindex verhindert zwei Tockery-Timer für denselben Benutzer.
+2. Den [Server Script](integrations/erpnext/timesheet_before_save.py) als **DocType Event** für **Timesheet → Before Save** hinterlegen. Er belegt das Feld beim Start und gibt es frei, sobald ERPNext die Zeile abschließt. Auf Instanzen mit deaktivierten Server Scripts muss die Administration die Regel als entsprechenden Frappe-Hook installieren. [Frappe Server Script](https://docs.frappe.io/framework/user/en/desk/scripting/server-script)
+3. Auf den Geräten unter **Einstellungen → Laufenden Timer auf anderen Geräten anzeigen** aktivieren. Bereits laufende lokale Timer werden zuerst lokal abgeschlossen.
+
+Die Sperre gilt für Tockery-Timesheets. Unabhängig in ERPNext begonnene Timer werden weiterhin nach den Regeln eurer ERPNext-Instanz verwaltet.

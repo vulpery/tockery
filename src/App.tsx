@@ -1,51 +1,131 @@
-import { useState } from "react";
-import reactLogo from "./assets/react.svg";
-import { invoke } from "@tauri-apps/api/core";
-import "./App.css";
+import { Alert, AlertDescription } from '@/components/ui/alert';
+import { TooltipProvider } from '@/components/ui/tooltip';
+import { Button } from '@/components/ui/button';
+import { listen } from '@tauri-apps/api/event';
+import { getCurrentWindow } from '@tauri-apps/api/window';
+import { ChartColumn, List, RefreshCw, Settings as SettingsIcon, Timer, X } from 'lucide-react';
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { errorText, runSync, startTimer, stopTimer } from './actions';
+import './App.css';
+import { ConfirmDialog, EntryDialog, type ConfirmRequest, type FormRequest } from './components/Dialogs';
+import { pendingCount } from './erp';
+import { duration, scopeOf, sharedTimerEnabled, type AppState } from './model';
+import { native, store } from './store';
+import { refreshSharedTimer } from './sharedTimer';
+import { Entries } from './views/Entries';
+import { Reports } from './views/Reports';
+import { Settings } from './views/Settings';
+import { Tracker, useNow } from './views/Tracker';
 
-function App() {
-  const [greetMsg, setGreetMsg] = useState("");
-  const [name, setName] = useState("");
+export type ViewProps = {
+  state: AppState;
+  /** Runs an action, shows its error, and optionally syncs afterwards. */
+  run: (action: () => Promise<unknown>, sync?: boolean) => Promise<void>;
+  edit: (request: FormRequest) => void;
+  confirm: (request: ConfirmRequest) => void;
+};
+const views = [['tracker', 'Tracker', Timer], ['entries', 'Zeiteinträge', List], ['reports', 'Auswertung', ChartColumn], ['settings', 'Einstellungen', SettingsIcon]] as const;
 
-  async function greet() {
-    // Learn more about Tauri commands at https://tauri.app/develop/calling-rust/
-    setGreetMsg(await invoke("greet", { name }));
-  }
+export default function App() {
+  const state = useSyncExternalStore(store.subscribe, store.get);
+  const [loaded, setLoaded] = useState(false);
+  const [fatal, setFatal] = useState('');
+  const [view, setView] = useState<(typeof views)[number][0]>('tracker');
+  const [error, setError] = useState('');
+  const [syncError, setSyncError] = useState('');
+  const [syncing, setSyncing] = useState(false);
+  const [form, setForm] = useState<FormRequest | null>(null);
+  const [question, setQuestion] = useState<ConfirmRequest | null>(null);
+  const now = useNow(!!state.timer);
+  const shared = sharedTimerEnabled(state);
+  const scope = scopeOf(state);
+  const [timerError, setTimerError] = useState('');
 
-  return (
-    <main className="container">
-      <h1>Welcome to Tauri + React</h1>
+  useEffect(() => { store.load().then(() => setLoaded(true), e => setFatal(errorText(e))); }, []);
 
-      <div className="row">
-        <a href="https://vite.dev" target="_blank">
-          <img src="/vite.svg" className="logo vite" alt="Vite logo" />
-        </a>
-        <a href="https://tauri.app" target="_blank">
-          <img src="/tauri.svg" className="logo tauri" alt="Tauri logo" />
-        </a>
-        <a href="https://react.dev" target="_blank">
-          <img src={reactLogo} className="logo react" alt="React logo" />
-        </a>
-      </div>
-      <p>Click on the Tauri, Vite, and React logos to learn more.</p>
+  const again = useRef(false), active = useRef(false);
+  const sync = useCallback(async () => {
+    if (!store.get().connection) return;
+    if (active.current) { again.current = true; return; }
+    active.current = true; setSyncing(true);
+    try { do { again.current = false; await runSync(); } while (again.current); setSyncError(''); }
+    catch (e) { setSyncError(errorText(e)); }
+    finally { active.current = false; setSyncing(false); }
+  }, []);
+  const run = useCallback(async (action: () => Promise<unknown>, thenSync = false) => {
+    try { await action(); setError(''); if (thenSync) void sync(); } catch (e) { setError(errorText(e)); }
+  }, [sync]);
+  const toggle = useCallback(async (fromTray = false) => {
+    const { timer } = store.get();
+    try {
+      if (timer) { await stopTimer(); void sync(); } else await startTimer();
+      setError('');
+    } catch (e) {
+      setView('tracker');
+      if (timer && !timer.shared) setForm({ kind: 'timer', fields: timer, times: { start: timer.start, end: Math.floor(Date.now() / 1000) * 1000 }, reason: errorText(e) });
+      else setError(errorText(e));
+      if (fromTray) { const window = getCurrentWindow(); await window.show(); await window.setFocus(); }
+    }
+  }, [sync]);
 
-      <form
-        className="row"
-        onSubmit={(e) => {
-          e.preventDefault();
-          greet();
-        }}
-      >
-        <input
-          id="greet-input"
-          onChange={(e) => setName(e.currentTarget.value)}
-          placeholder="Enter a name..."
-        />
-        <button type="submit">Greet</button>
-      </form>
-      <p>{greetMsg}</p>
+  useEffect(() => {
+    if (!loaded) return;
+    void sync();
+    const interval = setInterval(() => void sync(), 5 * 60000);
+    const online = () => void sync();
+    window.addEventListener('online', online);
+    const unlisten = native ? listen('toggle-timer', () => void toggle(true)) : undefined;
+    return () => { clearInterval(interval); window.removeEventListener('online', online); void unlisten?.then(stop => stop()); };
+  }, [loaded, sync, toggle]);
+  useEffect(() => {
+    if (!loaded || !shared) { setTimerError(''); return; }
+    let active = true;
+    const poll = () => {
+      void refreshSharedTimer().then(() => { if (active) setTimerError(''); }, error => {
+        if (active) setTimerError(errorText(error));
+      });
+    };
+    poll();
+    const id = setInterval(poll, 15_000);
+    const foreground = () => { if (!document.hidden) poll(); };
+    document.addEventListener('visibilitychange', foreground);
+    window.addEventListener('focus', poll);
+    window.addEventListener('online', poll);
+    return () => {
+      active = false;
+      clearInterval(id);
+      document.removeEventListener('visibilitychange', foreground);
+      window.removeEventListener('focus', poll);
+      window.removeEventListener('online', poll);
+    };
+  }, [loaded, shared, scope]);
+  useEffect(() => { document.documentElement.dataset.theme = state.theme; }, [state.theme]);
+
+  if (fatal) return <main className="fatal"><h1>Daten konnten nicht geladen werden</h1><p>{fatal}</p></main>;
+  if (!loaded) return null;
+
+  const waiting = pendingCount(state);
+  const props: ViewProps = { state, run, edit: setForm, confirm: setQuestion };
+  const syncLabel = syncing ? 'Wird abgeglichen …' : syncError ? 'Abgleich fehlgeschlagen' : waiting ? `${waiting} ausstehend`
+    : state.lastSync ? `Abgeglichen ${new Date(state.lastSync).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })}` : 'Jetzt abgleichen';
+  return <TooltipProvider><div className="app">
+    <nav aria-label="Hauptnavigation">
+      <div className="brand"><img src="/tockery-icon.svg" alt="" />Tockery</div>
+      <div className="nav-tabs">{views.map(([id, label, Icon]) => <Button variant="ghost" className="justify-start" key={id} aria-current={view === id ? 'page' : undefined} onClick={() => setView(id)}><Icon size={18} /><span className="nav-label">{label}</span>
+        {id === 'tracker' && state.timer && view !== 'tracker' && <span className="mini">{duration(now - state.timer.start)}</span>}</Button>)}</div>
+      <div className="connection">{state.connection
+        ? <Button variant="ghost" onClick={() => void sync()} disabled={syncing} title={syncError || 'Mit ERPNext abgleichen'} className={syncError ? 'justify-start failed' : 'justify-start'}><RefreshCw size={16} />{syncLabel}</Button>
+        : <Button variant="ghost" onClick={() => setView('settings')}>Nicht mit ERPNext verbunden</Button>}</div>
+    </nav>
+    <main>
+      {(error || syncError) && <Alert variant="destructive" className="mb-3 flex items-center justify-between"><AlertDescription>{error || syncError}</AlertDescription><Button variant="ghost" size="icon-sm" className="icon" aria-label="Meldung schließen" onClick={() => error ? setError('') : setSyncError('')}><X size={16} /></Button></Alert>}
+      {timerError && view === 'tracker' && <Alert variant="destructive" className="mb-3"><AlertDescription>Gemeinsamer Timer: {timerError}</AlertDescription></Alert>}
+      {view === 'tracker' && <Tracker {...props} toggle={() => void toggle()} />}
+      {view === 'entries' && <Entries {...props} />}
+      {view === 'reports' && <Reports {...props} />}
+      {view === 'settings' && <Settings {...props} />}
     </main>
-  );
+    {form && <EntryDialog state={state} request={form} onClose={() => setForm(null)} onSaved={() => { setForm(null); void sync(); }} />}
+    {question && <ConfirmDialog request={question} onClose={() => setQuestion(null)} />}
+  </div></TooltipProvider>;
 }
-
-export default App;

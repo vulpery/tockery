@@ -1,0 +1,192 @@
+import { invoke } from '@tauri-apps/api/core';
+import { bootstrap, isSyncing, syncWorkspace } from './erp';
+import { editable, entriesOf, sharedTimerEnabled, initialState, localActivities, localProjects, scopeOf, validateEntry, type AppState, type Entry, type Fields } from './model';
+import { native, store } from './store';
+import { startSharedTimer, stopSharedTimer } from './sharedTimer';
+
+export type Times = { start: number; end: number };
+const second = (ms: number) => Math.floor(ms / 1000) * 1000;
+const fieldsOf = ({ project, activity, description, task }: Fields): Fields => ({ project, activity, description, task });
+const recent = (s: AppState, project: string) => [project, ...s.recentProjects.filter(p => p !== project)].slice(0, 8);
+export const errorText = (error: unknown) => error instanceof Error ? error.message : String(error);
+
+function newEntry(s: AppState, fields: Fields, times: Times): Entry {
+  return { ...fieldsOf(fields), ...times, id: crypto.randomUUID(), scope: scopeOf(s), status: s.connection ? 'pending' : 'local' };
+}
+function findEditable(s: AppState, id: string): Entry {
+  const entry = s.entries.find(e => e.id === id);
+  if (!entry || !editable(entry, s.profile?.user)) throw new Error('Dieser Eintrag kann nicht mehr bearbeitet werden.');
+  assertIdle(entry);
+  return entry;
+}
+// A queued entry may already be on the wire; changing it now would be overwritten by the response.
+function assertIdle(entry: Entry) {
+  if (isSyncing() && !['local', 'synced'].includes(entry.status)) throw new Error('Dieser Eintrag wird gerade übertragen. Bitte kurz warten.');
+}
+
+export function toggleProjectFavorite(project: string) {
+  return store.update(s => {
+    if (!s.projects.some(candidate => candidate.id === project)) return s;
+    const scope = scopeOf(s);
+    const favorites = s.favoriteProjects[scope] ?? [];
+    const updated = favorites.includes(project)
+      ? favorites.filter(id => id !== project)
+      : [...favorites, project];
+    return { ...s, favoriteProjects: { ...s.favoriteProjects, [scope]: updated } };
+  });
+}
+
+export function setFields(patch: Partial<Fields>) {
+  return store.update(s => {
+    if (s.timer?.shared) return s;
+    const current = s.timer ?? s.draft;
+    const updated = { ...current, ...patch };
+    if (patch.project !== undefined && patch.project !== current.project) updated.task = undefined;
+    return s.timer ? { ...s, timer: { ...s.timer, ...updated } } : { ...s, draft: updated };
+  });
+}
+export async function startTimer(fields?: Fields) {
+  // Flush pending project and description changes before constructing the remote draft.
+  const snapshot = await store.update(s => s);
+  if (sharedTimerEnabled(snapshot)) {
+    if (snapshot.timer) throw new Error('Es läuft bereits ein Timer.');
+    const next = fieldsOf(fields ?? snapshot.draft);
+    if (!snapshot.projects.some(p => p.id === next.project) || !snapshot.activities.includes(next.activity)) {
+      throw new Error('Bitte ein verfügbares Projekt und eine Tätigkeit auswählen.');
+    }
+    await startSharedTimer(next);
+    return;
+  }
+  await store.update(s => {
+    if (s.timer) throw new Error('Es läuft bereits ein Timer.');
+    if (sharedTimerEnabled(s)) throw new Error('Der gemeinsame Timer wurde aktiviert. Bitte erneut starten.');
+    const next = fieldsOf(fields ?? s.draft);
+    if (!s.projects.some(p => p.id === next.project) || !s.activities.includes(next.activity)) throw new Error('Bitte ein verfügbares Projekt und eine Tätigkeit auswählen.');
+    return { ...s, timer: { ...next, start: second(Date.now()), scope: scopeOf(s) }, draft: next, recentProjects: recent(s, next.project) };
+  });
+}
+export async function stopTimer(override?: Fields & Times) {
+  if (store.get().timer?.shared) {
+    await stopSharedTimer();
+    return;
+  }
+  await store.update(s => {
+    if (!s.timer) throw new Error('Es läuft kein Timer.');
+    const times = override ?? { start: s.timer.start, end: Math.max(second(Date.now()), s.timer.start + 1000) };
+    const entry = newEntry(s, override ?? s.timer, { start: times.start, end: times.end });
+    validateEntry(entry, entriesOf(s));
+    return { ...s, timer: null, entries: [...s.entries, entry], draft: { ...fieldsOf(entry), description: '' }, recentProjects: recent(s, entry.project) };
+  });
+}
+export function discardTimer() {
+  return store.update(s => {
+    if (s.timer?.shared) throw new Error('Einen gemeinsamen Timer bitte in Tockery oder ERPNext abschließen.');
+    return { ...s, timer: null };
+  });
+}
+
+export function saveEntry(fields: Fields, times: Times, id?: string) {
+  return store.update(s => {
+    const previous = id ? findEditable(s, id) : undefined;
+    const base = newEntry(s, fields, times);
+    const entry: Entry = previous ? { ...base, id: previous.id, scope: previous.scope, remote: previous.remote } : base;
+    validateEntry(entry, entriesOf(s), id);
+    if (s.timer && entry.end > s.timer.start) throw new Error('Dieser Zeitraum überschneidet sich mit dem laufenden Timer.');
+    return { ...s, entries: previous ? s.entries.map(e => e.id === id ? entry : e) : [...s.entries, entry], recentProjects: recent(s, entry.project) };
+  });
+}
+export function deleteEntry(id: string) {
+  return store.update(s => {
+    const entry = findEditable(s, id);
+    return { ...s, entries: entry.remote ? s.entries.map(e => e.id === id ? { ...e, status: 'deleting' as const, error: undefined } : e) : s.entries.filter(e => e.id !== id) };
+  });
+}
+/** Queue a stuck entry again. Safe: sync looks up the marker or checks `modified` before writing. */
+export function retryEntry(id: string) {
+  return store.update(s => ({ ...s, entries: s.entries.map(e => {
+    if (e.id !== id) return e;
+    assertIdle(e);
+    if (e.status !== 'conflict' || !e.remote) return e;
+    return { ...e, status: 'pending' as const, error: undefined };
+  }) }));
+}
+/** Drop only the local copy. If it exists in ERPNext, the next sync imports it again. */
+export function dropLocal(id: string) {
+  return store.update(s => ({ ...s, entries: s.entries.filter(e => { if (e.id === id) assertIdle(e); return e.id !== id; }) }));
+}
+
+export async function runSync() {
+  // Flush queued local changes first so sync works on a current snapshot.
+  await store.update(s => s);
+  await syncWorkspace();
+}
+function serverOrigin(value: string) {
+  const trimmed = value.trim();
+  const invalidDomain = 'Bitte die ERPNext-Domain oder eine HTTPS-Adresse ohne Pfad angeben.';
+  let url: URL;
+  try {
+    url = new URL(trimmed.includes('://') ? trimmed : `https://${trimmed}`);
+  } catch {
+    throw new Error(invalidDomain);
+  }
+  const loopback = ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname);
+  if ((url.protocol !== 'https:' && !(url.protocol === 'http:' && loopback)) ||
+      url.pathname !== '/' || url.username || url.password || url.search || url.hash) {
+    throw new Error(invalidDomain);
+  }
+  return url.origin;
+}
+
+let browserSignInInProgress = false;
+
+export async function connectInBrowser(server: string) {
+  if (!native) throw new Error('Die ERPNext-Verbindung ist nur in der Desktop-App verfügbar.');
+  if (browserSignInInProgress) throw new Error('Eine Browser-Anmeldung läuft bereits.');
+  const initial = store.get();
+  if (initial.timer) throw new Error('Bitte zuerst den laufenden Timer stoppen.');
+  if (isSyncing()) throw new Error('Die Synchronisation läuft noch. Bitte kurz warten.');
+  const origin = serverOrigin(server);
+  const oldConnection = initial.connection;
+  if (oldConnection && (oldConnection.server !== origin || !('clientId' in oldConnection))) {
+    throw new Error('Bitte zuerst die bestehende Verbindung trennen.');
+  }
+  browserSignInInProgress = true;
+  let authenticated = false;
+  let clientId = oldConnection?.clientId ?? initial.browserClients[origin];
+  try {
+    if (!clientId) clientId = await invoke<string>('register_browser_client', { server: origin });
+    const connection = { server: origin, clientId };
+    // Persist the public registration even if the user later closes the browser.
+    await store.update(s => ({ ...s, browserClients: { ...s.browserClients, [origin]: connection.clientId } }));
+    const user = await invoke<string>('connect_browser', { connection, expectedUser: initial.profile?.user ?? null });
+    authenticated = true;
+    const data = await bootstrap(connection);
+    if (data.profile.user !== user) throw new Error('Die ERPNext-Anmeldung konnte keinem eindeutigen Benutzer zugeordnet werden.');
+    await store.update(s => {
+      if (s.timer && !oldConnection) throw new Error('Bitte zuerst den laufenden Timer stoppen.');
+      return oldConnection ? { ...s, ...data, connection } : {
+        ...s, ...data, connection, draft: { project: '', activity: data.activities[0] ?? '', description: '' },
+        recentProjects: [], lastSync: null,
+      };
+    });
+  } catch (error) {
+    if (authenticated && !oldConnection && clientId) {
+      await invoke('forget_connection', { connection: { server: origin, clientId } }).catch(() => {});
+    }
+    throw error;
+  } finally {
+    browserSignInInProgress = false;
+  }
+}
+
+export async function disconnect() {
+  if (browserSignInInProgress) throw new Error('Bitte zuerst die Browser-Anmeldung abschließen.');
+  const { connection, timer } = store.get();
+  if (!connection) return;
+  if (timer) throw new Error('Bitte zuerst den laufenden Timer stoppen.');
+  if (isSyncing()) throw new Error('Die Synchronisation läuft noch. Bitte kurz warten.');
+  if (native) await invoke('forget_connection', { connection });
+  await store.update(s => ({ ...s, connection: null, profile: null, projects: localProjects, activities: localActivities,
+    browserClients: 'clientId' in connection ? { ...s.browserClients, [connection.server]: connection.clientId } : s.browserClients,
+    draft: initialState().draft, recentProjects: [], lastSync: null }));
+}

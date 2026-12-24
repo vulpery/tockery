@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1280 1280" role="img" aria-labelledby="title">
+  <title id="title">Tockery — Fox-tail clock app icon</title>
+  <defs><clipPath id="tail-clip"><path d="M802 298
+    C660 201 408 234 284 410
+    C160 586 224 820 395 949
+    C565 1077 811 1046 946 878
+    C1062 733 1048 599 951 510
+    C964 585 906 657 839 738
+    C777 829 705 876 615 883
+    C450 894 321 762 321 606
+    C321 442 464 302 628 274
+    C697 262 756 277 802 298Z"/></clipPath></defs>
+  <rect x="98" y="114" width="1056" height="1056" rx="208" fill="#17243B"/>
+  <path fill="#F49B54" d="M802 298
+    C660 201 408 234 284 410
+    C160 586 224 820 395 949
+    C565 1077 811 1046 946 878
+    C1062 733 1048 599 951 510
+    C964 585 906 657 839 738
+    C777 829 705 876 615 883
+    C450 894 321 762 321 606
+    C321 442 464 302 628 274
+    C697 262 756 277 802 298Z"/>
+  <path clip-path="url(#tail-clip)" fill="#FFF2D3" d="M951 510
+    C1006 560 1035 619 1026 682
+    C1004 725 962 724 913 728
+    C871 731 834 745 802 773
+    C850 703 908 650 935 593
+    C948 567 957 540 951 510Z"/>
+  <path d="M612 627 L591 414 M612 627 L848 505"
+    fill="none" stroke="#FFF2D3" stroke-width="42" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="612" cy="627" r="38" fill="#FFF2D3"/>
+</svg>
