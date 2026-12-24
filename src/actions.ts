@@ -23,6 +23,18 @@ function assertIdle(entry: Entry) {
   if (isSyncing() && !['local', 'synced'].includes(entry.status)) throw new Error('Dieser Eintrag wird gerade übertragen. Bitte kurz warten.');
 }
 
+export function toggleProjectFavorite(project: string) {
+  return store.update(s => {
+    if (!s.projects.some(candidate => candidate.id === project)) return s;
+    const scope = scopeOf(s);
+    const favorites = s.favoriteProjects[scope] ?? [];
+    const updated = favorites.includes(project)
+      ? favorites.filter(id => id !== project)
+      : [...favorites, project];
+    return { ...s, favoriteProjects: { ...s.favoriteProjects, [scope]: updated } };
+  });
+}
+
 export function setFields(patch: Partial<Fields>) {
   return store.update(s => s.timer ? { ...s, timer: { ...s.timer, ...patch } } : { ...s, draft: { ...s.draft, ...patch } });
 }

@@ -1,12 +1,39 @@
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { projectColor, type Project } from '../model';
+import { Button } from '@/components/ui/button';
+import { Star } from 'lucide-react';
+import { projectColor, scopeOf, type AppState } from '../model';
 import { Combobox } from './Combobox';
 
-export function ProjectPicker({ projects, recent, value, onChange, id }: { projects: Project[]; recent: string[]; value: string; onChange: (id: string) => void; id?: string }) {
-  const rank = (p: Project) => { const i = recent.indexOf(p.id); return i < 0 ? recent.length : i; };
-  const options = [...projects].sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name, 'de'))
-    .map(p => ({ value: p.id, label: p.name, hint: p.customer, color: projectColor(p.id) }));
-  return <Combobox id={id} label="Projekt" options={options} value={value} onChange={onChange} placeholder="Projekt wählen" empty="Kein Projekt gefunden" />;
+type ProjectPickerProps = {
+  state: AppState;
+  value: string;
+  onChange: (id: string) => void;
+  onToggleFavorite: (id: string) => void;
+  id?: string;
+};
+
+export function ProjectPicker({ state, value, onChange, onToggleFavorite, id }: ProjectPickerProps) {
+  const favorites = new Set(state.favoriteProjects[scopeOf(state)] ?? []);
+  const recent = state.recentProjects;
+  const rank = (project: string) => {
+    const index = recent.indexOf(project);
+    return index < 0 ? recent.length : index;
+  };
+  const options = [...state.projects].sort((a, b) =>
+    Number(favorites.has(b.id)) - Number(favorites.has(a.id)) || rank(a.id) - rank(b.id) || a.name.localeCompare(b.name, 'de')
+  ).map(p => ({ value: p.id, label: p.name, hint: p.customer, color: projectColor(p.id), favorite: favorites.has(p.id) }));
+  const selected = options.find(option => option.value === value);
+  const favorite = favorites.has(value);
+
+  return <div className="flex min-w-0 items-center gap-1">
+    <div className="min-w-0 flex-1">
+      <Combobox id={id} label="Projekt" options={options} value={value} onChange={onChange} placeholder="Projekt wählen" empty="Kein Projekt gefunden" />
+    </div>
+    <Button type="button" variant="outline" size="icon" disabled={!selected} aria-label="Projektfavorit" aria-pressed={favorite}
+      title={favorite ? 'Projekt aus Favoriten entfernen' : 'Projekt als Favorit anpinnen'} onClick={() => onToggleFavorite(value)}>
+      <Star className={favorite ? 'fill-primary text-accent-foreground' : 'text-muted-foreground'} />
+    </Button>
+  </div>;
 }
 
 export function ActivitySelect({ activities, value, onChange, id }: { activities: string[]; value: string; onChange: (value: string) => void; id?: string }) {

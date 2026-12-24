@@ -53,3 +53,23 @@ test('rejects overlapping manual entries and reports valid entries', async ({ pa
   await expect(page.locator('.sum')).toContainText('01:30');
   await expect(page.getByRole('row')).toContainText('Internes');
 });
+
+test('pins a project across reloads and puts it first in both pickers', async ({ page }) => {
+  await page.goto('/');
+  const favorite = page.getByRole('button', { name: 'Projektfavorit' });
+  await expect(favorite).toBeDisabled();
+  await page.getByRole('combobox', { name: 'Projekt', exact: true }).click();
+  await page.getByRole('option', { name: /Tockery/ }).click();
+  await favorite.click();
+  await expect(favorite).toHaveAttribute('aria-pressed', 'true');
+  await page.reload();
+  await page.getByRole('button', { name: 'Nachtragen' }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('combobox', { name: 'Projekt', exact: true }).click();
+  await expect(page.getByRole('option').first()).toHaveText(/Tockery.*Favorit/);
+  await page.getByRole('option', { name: /Tockery/ }).click();
+  const dialogFavorite = dialog.getByRole('button', { name: 'Projektfavorit' });
+  await expect(dialogFavorite).toHaveAttribute('aria-pressed', 'true');
+  await dialogFavorite.click();
+  await expect(dialogFavorite).toHaveAttribute('aria-pressed', 'false');
+});
