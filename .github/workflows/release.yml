@@ -94,7 +94,7 @@ jobs:
     env:
       VERSION: ${{ needs.release.outputs.version }}
       TOCKERY_MOBILE_LOGIN_HOST: www.vulpery.com
-      CERT_SHA256: 09e5dab89c360b8d732f59bda49110e30e50ddfdb8bf91d0ed7c97bfd78223a6
+      CERT_SHA256: 0165c42dccae7366abe070e29291ad419aa48c46ca391aaa649b959df733a32d
     steps:
       - uses: actions/checkout@v4
         with:
