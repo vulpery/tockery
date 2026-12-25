@@ -1,5 +1,11 @@
 # Changelog
 
+## [1.1.0-beta.1](https://github.com/vulpery/tockery/compare/v1.0.0...v1.1.0-beta.1) (2026-12-25)
+
+### Features
+
+* [#26](https://github.com/vulpery/tockery/issues/26) Attach Signed Android APK To Releases ([#27](https://github.com/vulpery/tockery/issues/27)) ([9432c97](https://github.com/vulpery/tockery/commit/9432c971bd32e086f6d4073d2ac3d6ec44a4acd4))
+
 ## 1.0.0 (2026-12-25)
 
 ### Features
