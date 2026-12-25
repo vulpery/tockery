@@ -84,3 +84,57 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: gh release upload "v${VERSION}" src-tauri/target/release/bundle/nsis/*-setup.exe --clobber
+
+  build-android:
+    name: Build Android
+    needs: release
+    if: needs.release.outputs.version != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      VERSION: ${{ needs.release.outputs.version }}
+      TOCKERY_MOBILE_LOGIN_HOST: www.vulpery.com
+      CERT_SHA256: 09e5dab89c360b8d732f59bda49110e30e50ddfdb8bf91d0ed7c97bfd78223a6
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: v${{ needs.release.outputs.version }}
+      - name: Check signing key
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASS }}
+          KEYALIAS_NAME: ${{ secrets.ANDROID_KEYALIAS_NAME }}
+        run: |
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/release.keystore"
+          keytool -exportcert -keystore "$RUNNER_TEMP/release.keystore" -alias "$KEYALIAS_NAME" -storepass:env KEYSTORE_PASS -file "$RUNNER_TEMP/cert.der"
+          echo "$CERT_SHA256  $RUNNER_TEMP/cert.der" | sha256sum --check
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - run: npm install --global pnpm@11.5.2
+      - run: pnpm install --frozen-lockfile
+      - run: rustup target add aarch64-linux-android
+      - name: Build APK
+        run: |
+          export JAVA_HOME="${JAVA_HOME_17_X64}"
+          export NDK_HOME="${ANDROID_NDK_LATEST_HOME}"
+          pnpm mobile android init --ci --skip-targets-install
+          pnpm mobile android build --ci --target aarch64 --apk
+      - name: Sign APK
+        env:
+          KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASS }}
+          KEYALIAS_NAME: ${{ secrets.ANDROID_KEYALIAS_NAME }}
+        run: |
+          TOOLS=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1)
+          APK="Tockery_${VERSION}_arm64.apk"
+          "$TOOLS/zipalign" -P 16 -f 4 src-tauri/gen/android/app/build/outputs/apk/universal/release/app-universal-release-unsigned.apk "$RUNNER_TEMP/aligned.apk"
+          "$TOOLS/apksigner" sign --ks "$RUNNER_TEMP/release.keystore" --ks-key-alias "$KEYALIAS_NAME" --ks-pass env:KEYSTORE_PASS --out "$APK" "$RUNNER_TEMP/aligned.apk"
+          "$TOOLS/apksigner" verify --print-certs "$APK"
+          "$TOOLS/aapt2" dump badging "$APK" | head -n 1
+      - name: Attach APK to release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh release upload "v${VERSION}" "Tockery_${VERSION}_arm64.apk" --clobber
+      - name: Remove keystore
+        if: always()
+        run: rm -f "$RUNNER_TEMP/release.keystore"

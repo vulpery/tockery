@@ -63,7 +63,7 @@ Ausgewertet wird der PR-Titel, der beim Merge zur Commit-Nachricht wird.
 | Breaking Change, etwa `feat!` | Major |
 | `chore` und andere | keins |
 
-Der Workflow hebt die Version in allen Projektdateien an, ergänzt `CHANGELOG.md`, legt das GitHub-Release an und hängt den unsignierten Windows-Installer an. Versionen nicht von Hand ändern. Scheitert der Job **Merge main into develop** an einem Konflikt, etwa nach einem Hotfix auf `main`, muss `main` von Hand nach `develop` gemergt werden.
+Der Workflow hebt die Version in allen Projektdateien an, ergänzt `CHANGELOG.md`, legt das GitHub-Release an und hängt den unsignierten Windows-Installer sowie die signierte Android-APK (arm64) an. Versionen nicht von Hand ändern. Scheitert der Job **Merge main into develop** an einem Konflikt, etwa nach einem Hotfix auf `main`, muss `main` von Hand nach `develop` gemergt werden.
 
 ## Gemeinsamer ERPNext-Timer
 

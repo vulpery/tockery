@@ -1,8 +1,9 @@
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { androidVersionCode } from './android-version-code.mjs';
 
 const [platform, command, ...args] = process.argv.slice(2);
 if (!['android', 'ios'].includes(platform) || !['init', 'dev', 'build'].includes(command)) {
@@ -22,10 +23,20 @@ if (!host || !/^(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z][a-z0-9-]*$/.test(hos
   process.exit(1);
 }
 
+const { version } = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
+let versionCode;
+try {
+  versionCode = androidVersionCode(version);
+} catch (error) {
+  console.error(error.message);
+  process.exit(1);
+}
+
 const temp = mkdtempSync(join(tmpdir(), 'tockery-mobile-'));
 try {
   const config = join(temp, 'mobile.json');
   writeFileSync(config, JSON.stringify({
+    bundle: { android: { versionCode } },
     plugins: {
       'deep-link': {
         mobile: [{ scheme: ['https'], host, path: ['/oauth/callback'], appLink: true }],
