@@ -1,7 +1,7 @@
 import { beforeEach, expect, test, vi } from 'vitest';
-import { deleteEntry, retryEntry, saveEntry, setFields, skipOnboarding, startTimer, stopTimer } from './actions';
+import { deleteEntry, retryEntry, saveEntry, setFields, setTimerDuration, skipOnboarding, startTimer, stopTimer } from './actions';
 import { marker, syncWorkspace, type Transport } from './erp';
-import { initialState, type AppState } from './model';
+import { initialState, parseDuration, type AppState } from './model';
 import { store } from './store';
 
 const fields = { project: 'P1', activity: 'Dev', description: 'Test' };
@@ -59,6 +59,17 @@ test('rejects a missing project and overlaps', async () => {
 test('manual entries may not overlap the running timer', async () => {
   await reset({ timer: { ...fields, start: base, scope: 'local' } });
   await expect(saveEntry(fields, { start: base, end: base + hour })).rejects.toThrow('laufenden Timer');
+});
+test('parses durations', () => {
+  expect(['1:30', '1:30:15', '1,5', '90'].map(parseDuration)).toEqual([5400000, 5415000, 5400000, 5400000]);
+  for (const text of ['', '0', '1:75', 'abc', '-5']) expect(() => parseDuration(text)).toThrow('Dauer');
+});
+test('changing the running duration moves the start without overlapping entries', async () => {
+  await saveEntry(fields, { start: base, end: base + hour });
+  await startTimer(fields);
+  await setTimerDuration(2 * hour);
+  expect(Math.abs(Date.now() - 2 * hour - store.get().timer!.start)).toBeLessThan(2000);
+  await expect(setTimerDuration(9.5 * hour)).rejects.toThrow('überschneidet');
 });
 test('creates, updates and deletes in ERPNext', async () => {
   await reset(connected);

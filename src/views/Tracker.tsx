@@ -1,13 +1,15 @@
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
-import { ChevronLeft, ChevronRight, Play, Plus, Square } from 'lucide-react';
+import { Play, Square } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-import { discardTimer, setFields, toggleProjectFavorite } from '../actions';
+import { discardTimer, setFields, setTimerDuration, toggleProjectFavorite } from '../actions';
 import type { ViewProps } from '../App';
-import { EntryList } from '../components/EntryList';
+import { DayBand } from '../components/DayBand';
+import { DurationInput } from '../components/DurationInput';
 import { TaskPicker } from '../components/TaskPicker';
 import { ActivitySelect, ProjectPicker } from '../components/ProjectPicker';
-import { dateInput, dayBounds, dayKey, duration, entriesOf, inRange, shiftDay, totalFor } from '../model';
+import { dateInput, dayKey, duration, entriesOf } from '../model';
+import { Entries } from './Entries';
 
 export function useNow(active: boolean) {
   const [now, setNow] = useState(Date.now);
@@ -22,50 +24,40 @@ function Description({ value, onCommit, onEnter }: { value: string; onCommit: (t
   useEffect(() => { if (value !== committed.current) { committed.current = value; setText(value); } }, [value]);
   const commit = () => { if (text !== committed.current) { committed.current = text; onCommit(text); } };
   useEffect(() => { const id = setTimeout(commit, 400); return () => clearTimeout(id); }, [text]);
-  return <Input className="description" aria-label="Beschreibung" placeholder="Woran arbeitest du?" value={text} onChange={e => setText(e.target.value)} onBlur={commit}
+  return <Input className="h-12 rounded-none border-0 border-b bg-transparent px-0 text-xl font-semibold shadow-none focus-visible:ring-0 md:text-xl" aria-label="Beschreibung" placeholder="Woran arbeitest du?" value={text} onChange={e => setText(e.target.value)} onBlur={commit}
     onKeyDown={e => { if (e.key === 'Enter') { commit(); onEnter(); } }} />;
 }
 
 export function Tracker(props: ViewProps & { toggle: () => void }) {
-  const { state, run, edit, confirm, toggle } = props;
+  const { state, run, confirm, toggle } = props;
   const { timer } = state;
   const now = useNow(!!timer);
   const today = dayKey(now);
-  const [picked, setPicked] = useState<string | null>(null);
-  const day = picked ?? today;
-  const [start, end] = dayBounds(day);
-  const all = entriesOf(state);
-  const entries = all.filter(e => inRange(e, start, end) > 0);
-  const running = timer ? inRange({ start: timer.start, end: now }, start, end) : 0;
   const fields = timer ?? state.draft;
-  const go = (delta: number) => { const next = shiftDay(day, delta); setPicked(next === today ? null : next); };
+  const project = state.projects.find(p => p.id === fields.project)?.name ?? fields.project;
 
   return <>
     <section className={`timer ${timer ? 'on' : ''}`} aria-label="Timer">
-      {timer?.shared ? <div className="mb-3">
-        <p className="text-sm text-accent-foreground">Gemeinsamer ERPNext-Timer</p>
-        <p>{fields.description || state.projects.find(p => p.id === fields.project)?.name || fields.project}</p>
-      </div> : <Description value={fields.description} onCommit={description => run(() => setFields({ description }))} onEnter={() => { if (!timer) toggle(); }} />}
-      <div className="timer-row">
-        {timer?.shared ? <span>{state.projects.find(p => p.id === fields.project)?.name ?? fields.project}</span> : <ProjectPicker state={state} value={fields.project} onChange={project => run(() => setFields({ project }))}
-          onToggleFavorite={project => run(() => toggleProjectFavorite(project))} />}
-        {timer?.shared ? <span>{fields.activity}{fields.task && ` · ${fields.task}`}</span> : <ActivitySelect activities={state.activities} value={fields.activity} onChange={activity => run(() => setFields({ activity }))} />}
-        <output aria-label="Laufzeit">{duration(timer ? now - timer.start : 0, true)}</output>
-        <Button variant={timer ? "destructive" : "default"} className="go" onClick={toggle}>{timer ? <><Square size={16} fill="currentColor" />Stoppen</> : <><Play size={16} fill="currentColor" />Starten</>}</Button>
+      <div className="timer-head">
+        {timer?.shared ? <div className="min-w-0">
+          <p className="text-sm text-accent-foreground">Gemeinsamer ERPNext-Timer</p>
+          <p className="text-xl font-semibold wrap-anywhere">{fields.description || project}</p>
+        </div> : <Description value={fields.description} onCommit={description => run(() => setFields({ description }))} onEnter={() => { if (!timer) toggle(); }} />}
+        <output aria-label="Laufzeit">{timer && !timer.shared ? <DurationInput value={now - timer.start} seconds run={run} onCommit={setTimerDuration} /> : duration(timer ? now - timer.start : 0, true)}</output>
+        <Button variant={timer ? 'destructive' : 'default'} className="go h-12 px-5 text-base" onClick={toggle}>{timer ? <><Square size={16} fill="currentColor" />Stoppen</> : <><Play size={16} fill="currentColor" />Starten</>}</Button>
       </div>
-      {state.connection && fields.project && !timer?.shared && <div className="mt-3 max-w-sm">
-        <TaskPicker state={state} project={fields.project} value={fields.task} onChange={task => run(() => setFields({ task }))} />
+      {timer?.shared ? <p className="mt-3">{project}, {fields.activity}{fields.task && `, ${fields.task}`}</p> : <div className="timer-fields">
+        <ProjectPicker state={state} value={fields.project} onChange={project => run(() => setFields({ project }))}
+          onToggleFavorite={project => run(() => toggleProjectFavorite(project))} />
+        <ActivitySelect activities={state.activities} value={fields.activity} onChange={activity => run(() => setFields({ activity }))} />
+        {state.connection && fields.project && <div className="timer-task">
+          <TaskPicker state={state} project={fields.project} value={fields.task} onChange={task => run(() => setFields({ task }))} />
+        </div>}
       </div>}
       {timer && <p className="since">Läuft seit {dayKey(timer.start) !== today && `${new Date(timer.start).toLocaleDateString('de-DE')}, `}{dateInput(timer.start).slice(11, 16)} Uhr
-        {!timer.shared && <Button variant="outline" className="link" onClick={() => confirm({ title: 'Timer verwerfen?', text: 'Die laufende Zeit wird nicht gespeichert.', action: 'Verwerfen', run: () => run(discardTimer) })}>Verwerfen</Button>}</p>}
+        {!timer.shared && <Button variant="ghost" size="sm" className="ml-1 text-accent-foreground" onClick={() => confirm({ title: 'Timer verwerfen?', text: 'Die laufende Zeit wird nicht gespeichert.', action: 'Verwerfen', run: () => run(discardTimer) })}>Verwerfen</Button>}</p>}
+      <DayBand entries={entriesOf(state)} timer={timer} day={today} now={now} />
     </section>
-    <header className="bar">
-      <Button variant="ghost" size="icon-sm" className="icon" aria-label="Vorheriger Tag" onClick={() => go(-1)}><ChevronLeft size={18} /></Button>
-      <h1>{day === today ? 'Heute' : new Date(start).toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long' })}</h1>
-      <Button variant="ghost" size="icon-sm" className="icon" aria-label="Nächster Tag" disabled={day >= today} onClick={() => go(1)}><ChevronRight size={18} /></Button>
-      <span className="sum">{duration(totalFor(all, day) + running)} <small>Std.</small></span>
-      <Button variant="outline" onClick={() => edit({ kind: 'new', day })}><Plus size={16} />Nachtragen</Button>
-    </header>
-    {entries.length ? <EntryList {...props} entries={entries} /> : <p className="empty">{running ? 'Der laufende Timer erscheint hier, sobald du ihn stoppst.' : 'Für diesen Tag ist noch keine Zeit erfasst.'}</p>}
+    <Entries {...props} now={now} />
   </>;
 }

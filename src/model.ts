@@ -49,6 +49,16 @@ export function duration(ms: number, seconds = false): string {
   const total = Math.floor(Math.max(0, ms) / 1000);
   return `${String(Math.floor(total / 3600)).padStart(2, '0')}:${String(Math.floor(total / 60) % 60).padStart(2, '0')}${seconds ? `:${String(total % 60).padStart(2, '0')}` : ''}`;
 }
+/** Accepts H:MM, H:MM:SS, decimal hours (1,5) and whole minutes (90). */
+export function parseDuration(text: string): number {
+  const value = text.trim();
+  const time = /^(\d{1,3}):([0-5]\d)(?::([0-5]\d))?$/.exec(value);
+  const ms = time ? (Number(time[1]) * 3600 + Number(time[2]) * 60 + Number(time[3] ?? 0)) * 1000
+    : /^\d+$/.test(value) ? Number(value) * 60000
+    : /^\d*[.,]\d+$/.test(value) ? Math.round(Number(value.replace(',', '.')) * 3600) * 1000 : 0;
+  if (!ms) throw new Error('Bitte eine Dauer wie 1:30, 1,5 (Stunden) oder 90 (Minuten) angeben.');
+  return ms;
+}
 export function dayKey(date: number | Date): string {
   const d = new Date(date); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }

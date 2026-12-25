@@ -2,10 +2,11 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Pencil, Play, Trash2 } from 'lucide-react';
-import { deleteEntry, dropLocal, retryEntry, startTimer } from '../actions';
+import { deleteEntry, dropLocal, retryEntry, saveEntry, startTimer } from '../actions';
 import { acceptServer } from '../erp';
 import { dateInput, dayKey, duration, editable, projectColor, type Entry } from '../model';
 import type { ViewProps } from '../App';
+import { DurationInput } from './DurationInput';
 
 const clock = (ms: number) => dateInput(ms).slice(11, 16);
 const tones: Record<string, string> = { ok: 'text-(--green)', wait: 'text-accent-foreground', bad: 'text-(--danger)' };
@@ -30,7 +31,7 @@ export function EntryList({ entries, state, run, edit, confirm }: { entries: Ent
       <div className="what"><strong>{name}</strong><span>{project?.name ?? (entry.project || 'Ohne Projekt')} · {entry.activity}{entry.task && ` · ${entry.task}`}</span></div>
       <Badge variant="secondary" className={tones[tone]}>{status}</Badge>
       <span className="range">{clock(entry.start)} – {clock(entry.end)}{dayKey(entry.start) !== dayKey(entry.end) && <sup title="Endet an einem späteren Tag">+1</sup>}</span>
-      <b className="time">{duration(entry.end - entry.start)}</b>
+      <b className="time"><DurationInput value={entry.end - entry.start} label={`Dauer von ${name} ändern, ${duration(entry.end - entry.start)}`} disabled={!canEdit} run={run} onCommit={ms => saveEntry(entry, { start: entry.start, end: entry.start + ms }, entry.id)} /></b>
       <div className="tools">
         <Tooltip><TooltipTrigger asChild><Button variant="ghost" size="icon-sm" className="icon" aria-label={`${name} fortsetzen`} disabled={!!state.timer || !state.projects.some(p => p.id === entry.project)} onClick={() => run(() => startTimer(entry))}><Play size={16} /></Button></TooltipTrigger><TooltipContent>Fortsetzen</TooltipContent></Tooltip>
         <Tooltip><TooltipTrigger asChild><Button variant="ghost" size="icon-sm" className="icon" aria-label={`${name} bearbeiten`} disabled={!canEdit} onClick={() => edit({ kind: 'edit', entry })}><Pencil size={16} /></Button></TooltipTrigger><TooltipContent>Bearbeiten</TooltipContent></Tooltip>

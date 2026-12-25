@@ -72,6 +72,58 @@ test('rejects overlapping manual entries and reports valid entries', async ({ pa
   await expect(page.getByRole('row')).toContainText('Internes');
 });
 
+test('lists and searches entries of all days below the timer', async ({ page }) => {
+  await page.clock.setFixedTime(new Date(2026, 11, 22, 16, 0));
+  await open(page);
+  const add = async (text: string) => {
+    await page.getByRole('button', { name: 'Nachtragen' }).click();
+    const dialog = page.getByRole('dialog');
+    await dialog.getByRole('combobox', { name: 'Projekt', exact: true }).click();
+    await page.getByRole('option', { name: /Tockery/ }).click();
+    await dialog.getByLabel('Beschreibung').fill(text);
+    await dialog.getByLabel('Von', { exact: true }).fill('13:00');
+    await dialog.getByLabel('Bis', { exact: true }).fill('14:30');
+    await dialog.getByRole('button', { name: 'Speichern' }).click();
+    await expect(dialog).toHaveCount(0);
+  };
+  await add('Gestern erledigt');
+  await page.clock.setFixedTime(new Date(2026, 11, 23, 16, 0));
+  await page.reload();
+  await add('Heute erledigt');
+  await expect(page.getByRole('button', { name: 'Starten' })).toBeVisible();
+  await expect(page.locator('.day')).toHaveCount(2);
+  await expect(page.locator('.sum')).toContainText('01:30');
+  await page.getByLabel('Einträge durchsuchen').fill('gestern');
+  await expect(page.locator('.entries > li')).toHaveCount(1);
+  await expect(page.getByText('Gestern erledigt', { exact: true })).toBeVisible();
+});
+
+test('edits durations inline', async ({ page }) => {
+  await page.clock.setFixedTime(new Date(2026, 11, 22, 16, 0));
+  await open(page);
+  await page.getByRole('combobox', { name: 'Projekt', exact: true }).click();
+  await page.getByRole('option', { name: /Tockery/ }).click();
+  await page.getByLabel('Beschreibung').fill('Dauer testen');
+  await page.getByRole('button', { name: 'Starten' }).click();
+  const field = page.getByRole('textbox', { name: 'Dauer', exact: true });
+  await page.getByLabel('Laufzeit').getByRole('button').click();
+  await field.fill('1:30');
+  await field.press('Enter');
+  await expect(page.getByLabel('Laufzeit')).toHaveText('01:30:00');
+  await expect(page.getByText(/Läuft seit 14:30/)).toBeVisible();
+  await page.getByRole('button', { name: 'Stoppen' }).click();
+  const time = page.locator('.entries .time');
+  await time.getByRole('button').click();
+  await field.fill('45');
+  await field.press('Escape');
+  await expect(time).toHaveText('01:30');
+  await time.getByRole('button').click();
+  await field.fill('45');
+  await field.press('Enter');
+  await expect(time).toHaveText('00:45');
+  await expect(page.locator('.entries .range')).toHaveText('14:30 – 15:15');
+});
+
 test('pins a project across reloads and puts it first in both pickers', async ({ page }) => {
   await open(page);
   const favorite = page.getByRole('button', { name: 'Projektfavorit' });
