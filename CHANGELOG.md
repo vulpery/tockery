@@ -1,0 +1,16 @@
+# Changelog
+
+## 1.0.0 (2026-12-25)
+
+### Features
+
+* [#20](https://github.com/vulpery/tockery/issues/20) Anmeldung Beim Ersten Start Anbieten ([#21](https://github.com/vulpery/tockery/issues/21)) ([d2a8d92](https://github.com/vulpery/tockery/commit/d2a8d922b7405416ebd477eff415d25b166b7eac))
+* [#22](https://github.com/vulpery/tockery/issues/22) Laufenden Timer Als Android Benachrichtigung Anzeigen ([#23](https://github.com/vulpery/tockery/issues/23)) ([9e3dfa5](https://github.com/vulpery/tockery/commit/9e3dfa5fe792397c62a37d8fadd997deafe43a50))
+* ERPNext-Aufgaben mit Zeitbuchungen verknüpfen ([b0aba26](https://github.com/vulpery/tockery/commit/b0aba265e8cd8ceedf41246a1fa83c1b6ead9fe4))
+* ERPNext-Browseranmeldung per Domain anbieten ([96dee61](https://github.com/vulpery/tockery/commit/96dee61c6900358ecdd74dc2f9e80a4c62682243))
+* ERPNext-Stammdaten und Timesheets abgleichen ([1c2fe11](https://github.com/vulpery/tockery/commit/1c2fe1122f6362f6177eb2ee3e302c0d1281472f))
+* laufende ERPNext-Timer geräteübergreifend synchronisieren ([73e98c5](https://github.com/vulpery/tockery/commit/73e98c55a8ca3775650897f9f550310f96f9ca97))
+* lokalen Tracker und System-Tray umsetzen ([a109e17](https://github.com/vulpery/tockery/commit/a109e17ba78834286980df8fc1cbc4e7bddb95ff))
+* mobile Tauri-Targets und ERPNext-App-Links ergänzen ([460aa40](https://github.com/vulpery/tockery/commit/460aa40a531294e023100f089b94d027f8793f04))
+* Projektfavoriten im Tracker anpinnen ([953bc33](https://github.com/vulpery/tockery/commit/953bc3389068f5857f7d2b0988e4d52924e40f33))
+* Tockery-Design und shadcn-Grundlage einrichten ([b91d8f3](https://github.com/vulpery/tockery/commit/b91d8f3e1cd371fe45c1e9fea1c012f33edf56c4))
