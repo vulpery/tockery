@@ -47,6 +47,24 @@ cargo test --manifest-path src-tauri/Cargo.toml
 
 Die automatisierten Sync-Tests nutzen eine lokale ERPNext-Nachbildung. Vor dem produktiven Einsatz ist ein Probelauf mit einem Test-Timesheet auf der Vulpery-Instanz nötig, um deren Berechtigungen, Zeitzone und Workflow zu prüfen.
 
+## Releases
+
+Features entstehen auf eigenen Branches und kommen per Pull Request nach `develop`. Für ein stabiles Release wird `develop` per Pull Request nach `main` gemergt. Jeder Push auf einen der beiden Branches startet [semantic-release](https://semantic-release.gitbook.io/):
+
+- `develop` veröffentlicht Betas, etwa `0.2.0-beta.1`
+- `main` veröffentlicht stabile Versionen, etwa `0.2.0`, und wird danach automatisch nach `develop` zurückgeführt
+
+Ausgewertet wird der PR-Titel, der beim Merge zur Commit-Nachricht wird.
+
+| Typ im PR-Titel | Release |
+| --- | --- |
+| `feat` | Minor |
+| `fix`, `hotfix`, `perf` | Patch |
+| Breaking Change, etwa `feat!` | Major |
+| `chore` und andere | keins |
+
+Der Workflow hebt die Version in allen Projektdateien an, ergänzt `CHANGELOG.md`, legt das GitHub-Release an und hängt den unsignierten Windows-Installer an. Versionen nicht von Hand ändern. Scheitert der Job **Merge main into develop** an einem Konflikt, etwa nach einem Hotfix auf `main`, muss `main` von Hand nach `develop` gemergt werden.
+
 ## Gemeinsamer ERPNext-Timer
 
 Tockery kann einen laufenden Timer als offene Timesheet-Zeile speichern. Andere angemeldete Geräte lesen den gleichen Entwurf beim Öffnen, bei Rückkehr zur App und etwa alle 15 Sekunden. Du kannst dieselbe Zeile in Tockery oder im ERPNext-Formular über **Resume Timer → Complete** beenden. Voraussetzung ist eine Online-Verbindung beim Starten und Stoppen.
