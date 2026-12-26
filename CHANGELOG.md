@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.1.0-beta.3](https://github.com/vulpery/tockery/compare/v1.1.0-beta.2...v1.1.0-beta.3) (2026-12-26)
+
+### Features
+
+* [#31](https://github.com/vulpery/tockery/issues/31) Collect Entries In Monthly Project Timesheets ([#33](https://github.com/vulpery/tockery/issues/33)) ([4295ca2](https://github.com/vulpery/tockery/commit/4295ca29eb74c4b4218c3d82251a8cb40a8e7a58))
+* [#32](https://github.com/vulpery/tockery/issues/32) Add Monthly Timesheet View And Submission ([#34](https://github.com/vulpery/tockery/issues/34)) ([7b551e5](https://github.com/vulpery/tockery/commit/7b551e5e55caca4efc6215aab91cb13d9aa1801f))
+
 ## [1.1.0-beta.2](https://github.com/vulpery/tockery/compare/v1.1.0-beta.1...v1.1.0-beta.2) (2026-12-26)
 
 ### Features
