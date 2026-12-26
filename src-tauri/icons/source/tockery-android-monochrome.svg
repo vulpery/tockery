@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="-224 -220 1700 1700">
+  <!-- Fits the 66dp safe zone of the 108dp adaptive icon. -->
+  <path fill="#FFFFFF" d="M802 298
+    C660 201 408 234 284 410
+    C160 586 224 820 395 949
+    C565 1077 811 1046 946 878
+    C1062 733 1048 599 951 510
+    C964 585 906 657 839 738
+    C777 829 705 876 615 883
+    C450 894 321 762 321 606
+    C321 442 464 302 628 274
+    C697 262 756 277 802 298Z"/>
+  <path d="M612 627 L591 414 M612 627 L848 505"
+    fill="none" stroke="#FFFFFF" stroke-width="42" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="612" cy="627" r="38" fill="#FFFFFF"/>
+</svg>

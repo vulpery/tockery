@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -32,6 +32,29 @@ try {
   process.exit(1);
 }
 
+const cli = fileURLToPath(new URL('../node_modules/@tauri-apps/cli/tauri.js', import.meta.url));
+// `tauri <platform> init` creates the project with Tauri's default icons.
+const icons = {
+  android: ['android', 'gen/android/app/src/main/res'],
+  ios: ['ios', 'gen/apple/Assets.xcassets/AppIcon.appiconset'],
+}[platform];
+const run = (...params) => {
+  const result = spawnSync(process.execPath, [cli, ...params], { stdio: 'inherit' });
+  if (result.error) console.error(result.error.message);
+  return result.status ?? 1;
+};
+function applyIcons() {
+  const target = fileURLToPath(new URL(`../src-tauri/${icons[1]}`, import.meta.url));
+  if (!existsSync(target)) {
+    console.error(`Icon-Verzeichnis fehlt: ${target}. Bitte zuerst "pnpm mobile ${platform} init" ausführen.`);
+    return 1;
+  }
+  const output = join(temp, 'icons');
+  const status = run('icon', fileURLToPath(new URL('../src-tauri/icons/source/mobile-icons.json', import.meta.url)), '--output', output);
+  if (status === 0) cpSync(join(output, icons[0]), target, { recursive: true });
+  return status;
+}
+
 const temp = mkdtempSync(join(tmpdir(), 'tockery-mobile-'));
 try {
   const config = join(temp, 'mobile.json');
@@ -43,12 +66,14 @@ try {
       },
     },
   }));
-  const cli = fileURLToPath(new URL('../node_modules/@tauri-apps/cli/tauri.js', import.meta.url));
-  const result = spawnSync(process.execPath, [cli, platform, command, ...args, '--config', config], {
-    stdio: 'inherit',
-  });
-  if (result.error) console.error(result.error.message);
-  process.exitCode = result.status ?? 1;
+  const steps = [() => run(platform, command, ...args, '--config', config)];
+  if (command === 'init') steps.push(applyIcons);
+  else steps.unshift(applyIcons);
+  process.exitCode = 0;
+  for (const step of steps) {
+    process.exitCode = step();
+    if (process.exitCode) break;
+  }
 } finally {
   rmSync(temp, { force: true, recursive: true });
 }

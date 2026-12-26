@@ -37,6 +37,8 @@ pnpm mobile ios dev
 pnpm mobile ios build
 ```
 
+`pnpm mobile` erzeugt die App-Icons bei jedem Aufruf aus `src-tauri/icons/source/mobile-icons.json` und kopiert sie in das native Projekt. Direkte Aufrufe von `tauri android init` oder `tauri ios init` verwenden dagegen das Tauri-Standardlogo.
+
 Android benötigt mindestens API 28 und eine aktuelle Android System WebView. Für iOS ist die Mindestversion 17.5. Vor der internen Freigabe auf einem echten Android- und iOS-Gerät prüfen: Anmeldung im Browser, Rücksprung zur App, Token-Erneuerung nach Neustart und einen Timer auf einem zweiten Gerät starten oder stoppen. Die App-Link-Domain, Signierung und Verteilung sind pro Organisation einzurichten.
 
 Der Release-Workflow hängt an jedes GitHub-Release eine signierte APK für arm64-Geräte mit dem Login-Host `www.vulpery.com`. Er benötigt die Secrets `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASS` und `ANDROID_KEYALIAS_NAME`. Vor dem Build prüft er, ob der Schlüssel zum Fingerabdruck in `https://www.vulpery.com/.well-known/assetlinks.json` passt. Der `versionCode` wird aus der Version berechnet, damit jede Beta und das folgende stabile Release als Update installierbar sind.
