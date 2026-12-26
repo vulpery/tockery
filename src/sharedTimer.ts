@@ -1,8 +1,9 @@
-import { getDoc, listAll, openTimerRow, remoteEntry, TIMER_NOTE_PREFIX, transport, type Row, type Timesheet, type Transport } from './erp';
-import { type AppState, type Fields, type RunningTimer, fromServerTime, scopeOf, sharedTimerEnabled, toServerTime, validateEntry, entriesOf } from './model';
+import { getDoc, isGone, listAll, openTimerRow, remoteEntry, TIMER_NOTE_PREFIX, transport, type Row, type Timesheet, type Transport } from './erp';
+import { type AppState, type Entry, type Fields, type RunningTimer, fromServerTime, scopeOf, sharedTimerEnabled, toServerTime, validateEntry, entriesOf } from './model';
 import { store } from './store';
 
-const activityLockField = 'custom_tockery_running_user';
+/** Starts this close together are one simultaneous start on two devices. */
+const SIMULTANEOUS = 2 * 60000;
 let requestInProgress = false;
 
 type Connected = AppState & {
@@ -21,16 +22,41 @@ function assertOwner(s: Connected, doc: Timesheet) {
   }
 }
 
-async function findActive(s: Connected, api: Transport): Promise<Timesheet | null> {
+type Active = { doc: Timesheet; row: Row };
+async function findActive(s: Connected, api: Transport): Promise<Active | null> {
+  // An open row has no hours yet, which skips most finished timers.
   const matches = await listAll<{ name: string }>(s.connection, 'Timesheet', ['name'], [
-    [activityLockField, '=', s.profile.user], ['owner', '=', s.profile.user],
-    ['employee', '=', s.profile.employee], ['docstatus', '=', 0],
+    ['owner', '=', s.profile.user], ['employee', '=', s.profile.employee], ['docstatus', '=', 0],
+    ['note', 'like', `%${TIMER_NOTE_PREFIX}%`], ['total_hours', '=', 0],
   ], api);
-  if (matches.length > 1) throw new Error('Mehrere laufende Timesheets gefunden. Bitte die ERPNext-Konfiguration prüfen.');
-  if (!matches.length) return null;
-  const doc = await getDoc(s.connection, matches[0].name, api);
-  assertOwner(s, doc);
-  return doc;
+  const active: Active[] = [];
+  for (const { name } of matches) {
+    let doc: Timesheet;
+    try { doc = await getDoc(s.connection, name, api); }
+    catch (error) { if (isGone(error)) continue; throw error; }
+    assertOwner(s, doc);
+    const row = doc.time_logs.find(candidate => openTimerRow(doc, candidate));
+    if (row) active.push({ doc, row });
+  }
+  // Every device has to pick the same winner.
+  const order = ({ doc, row }: Active) => `${row.from_time.replace('T', ' ').slice(0, 19)}|${doc.creation ?? ''}|${doc.name}`;
+  active.sort((a, b) => order(a) < order(b) ? -1 : 1);
+  const [winner, ...others] = active;
+  if (!winner) return null;
+  const start = fromServerTime(winner.row.from_time, s.timezone);
+  if (others.some(({ row }) => fromServerTime(row.from_time, s.timezone) - start > SIMULTANEOUS)) {
+    throw new Error('Mehrere laufende Timer gefunden. Bitte die überzähligen in ERPNext abschließen.');
+  }
+  for (const { doc } of others) await discard(s, doc, api);
+  return winner;
+}
+
+async function discard(s: Connected, doc: Timesheet, api: Transport): Promise<void> {
+  try {
+    // Saving first fails if the timer was stopped meanwhile, so no finished time is deleted.
+    await api(s.connection, 'POST', 'api/method/frappe.client.save', { doc: { ...doc, note: '' } });
+    await api(s.connection, 'DELETE', `api/resource/Timesheet/${encodeURIComponent(doc.name)}`, {});
+  } catch { /* The next refresh checks again. */ }
 }
 
 async function adoptActive(s: Connected, doc: Timesheet, row: Row): Promise<void> {
@@ -54,9 +80,12 @@ async function acceptCompletion(s: Connected, doc: Timesheet, row: Row): Promise
   const entry = remoteEntry(doc, row, scopeOf(s), s.timezone, `${doc.name}/${row.name}`);
   await store.update(current => {
     if (scopeOf(current) !== entry.scope) return current;
-    const existing = current.entries.find(e => e.scope === entry.scope && e.remote?.name === doc.name && e.remote?.row === row.name);
-    const entries = existing ? current.entries : [...current.entries, entry];
+    const existing = current.entries.find(e => e.scope === entry.scope && (e.id === entry.id || (e.remote?.name === doc.name && e.remote.row === row.name)));
     const sameTimer = current.timer?.shared?.name === doc.name && current.timer?.shared?.row === row.name;
+    // The next sync moves the finished row into the monthly timesheet.
+    const queued = (e: Entry): Entry => doc.docstatus === 0 ? { ...e, status: 'pending', moving: true } : e;
+    const entries = !existing ? [...current.entries, queued(entry)]
+      : current.entries.map(e => e === existing && sameTimer && e.status === 'synced' && e.remote?.name === doc.name ? queued(e) : e);
     return { ...current, entries, timer: sameTimer ? null : current.timer,
       draft: sameTimer ? { project: entry.project, activity: entry.activity, task: entry.task, description: '' } : current.draft };
   });
@@ -67,15 +96,7 @@ export async function setSharedTimerEnabled(enabled: boolean, api: Transport = t
   if (requestInProgress || initial.timer) throw new Error('Bitte zuerst die laufende Timer-Aktion abschließen.');
   requestInProgress = true;
   try {
-    if (enabled) {
-      try { await findActive(initial, api); }
-      catch (error) {
-        if (/custom_tockery_running_user|DataError|OperationalError/.test(String(error))) {
-          throw new Error('Der gemeinsame Timer ist auf dieser ERPNext-Instanz noch nicht eingerichtet.');
-        }
-        throw error;
-      }
-    }
+    if (enabled) await findActive(initial, api);
     const scope = scopeOf(initial);
     await store.update(s => {
       if (scopeOf(s) !== scope || s.timer) throw new Error('Der Arbeitsbereich oder Timer hat sich geändert.');
@@ -93,12 +114,11 @@ export async function refreshSharedTimer(api: Transport = transport) {
   requestInProgress = true;
   try {
     const saved = s.timer?.shared;
-    if (saved) {
+    const active = await findActive(s, api);
+    if (saved && saved.name !== active?.doc.name) {
       let doc: Timesheet | undefined;
       try { doc = await getDoc(s.connection, saved.name, api); }
-      catch (error) {
-        if (!/ERPNext HTTP 404|DoesNotExistError/.test(String(error))) throw error;
-      }
+      catch (error) { if (!isGone(error)) throw error; }
       if (doc) assertOwner(s, doc);
       const row = doc?.time_logs.find(candidate => candidate.name === saved.row);
       if (doc && row && openTimerRow(doc, row)) {
@@ -111,9 +131,7 @@ export async function refreshSharedTimer(api: Transport = transport) {
           ? { ...current, timer: null } : current);
       }
     }
-    const active = await findActive(s, api);
-    const row = active?.time_logs.find(item => openTimerRow(active, item));
-    if (active && row) await adoptActive(s, active, row);
+    if (active) await adoptActive(s, active.doc, active.row);
   } finally { requestInProgress = false; }
 }
 
@@ -122,31 +140,33 @@ export async function startSharedTimer(fields: Fields, api: Transport = transpor
   const s = connected(store.get());
   requestInProgress = true;
   try {
-    let doc = await findActive(s, api);
-    if (!doc) {
+    let active = await findActive(s, api);
+    if (!active) {
       const start = toServerTime(Date.now(), s.timezone);
       // Reject wall-clock times that cannot be represented unambiguously by Frappe.
       fromServerTime(start, s.timezone);
       try {
-        doc = await api<Timesheet>(s.connection, 'POST', 'api/resource/Timesheet', {
+        const doc = await api<Timesheet>(s.connection, 'POST', 'api/resource/Timesheet', {
           doctype: 'Timesheet', employee: s.profile.employee, company: s.profile.company,
-          note: TIMER_NOTE_PREFIX + crypto.randomUUID(), [activityLockField]: s.profile.user,
+          note: TIMER_NOTE_PREFIX + crypto.randomUUID(),
           time_logs: [{
             project: fields.project, activity_type: fields.activity, task: fields.task || null,
             description: fields.description, from_time: start, completed: 0,
           }],
         });
+        assertOwner(s, doc);
+        const row = doc.time_logs.find(candidate => openTimerRow(doc, candidate));
+        if (row) active = { doc, row };
+        // Another device may have started at the same moment. If this check fails, the next refresh repeats it.
+        active = await findActive(s, api).catch(() => null) ?? active;
       } catch (error) {
-        // A concurrent start may have won, or this request may already have committed.
-        // Look up the winner without trying a second insert.
-        doc = await findActive(s, api);
-        if (!doc) throw error;
+        // This request may already have committed. Look it up without trying a second insert.
+        active = await findActive(s, api);
+        if (!active) throw error;
       }
     }
-    assertOwner(s, doc);
-    const row = doc.time_logs.find(candidate => openTimerRow(doc, candidate));
-    if (!row) throw new Error('ERPNext hat keinen laufenden Timer bestätigt. Bitte erneut abgleichen.');
-    await adoptActive(s, doc, row);
+    if (!active) throw new Error('ERPNext hat keinen laufenden Timer bestätigt. Bitte erneut abgleichen.');
+    await adoptActive(s, active.doc, active.row);
   } finally { requestInProgress = false; }
 }
 
@@ -168,7 +188,6 @@ export async function stopSharedTimer(api: Transport = transport): Promise<void>
       row.to_time = toServerTime(end, s.timezone);
       fromServerTime(row.to_time, s.timezone);
       row.completed = 1;
-      doc[activityLockField] = null;
       try {
         doc = await api<Timesheet>(s.connection, 'POST', 'api/method/frappe.client.save', { doc });
       } catch (error) {

@@ -38,10 +38,9 @@ export async function bootstrap(connection: Connection, api: Transport = transpo
   ]);
   return { profile: { user, employee: people[0].name, name: people[0].employee_name, company: people[0].company }, projects: projects.map(p => ({ id: p.name, name: p.project_name, customer: p.customer ?? '' })), activities: activities.map(a => a.name) };
 }
-export function marker(id: string): string { return `Tockery:${id}`; }
 export const TIMER_NOTE_PREFIX = 'TockeryTimer:';
 export function openTimerRow(doc: Timesheet, row: Row): boolean {
-  return doc.docstatus === 0 && doc.note?.startsWith(TIMER_NOTE_PREFIX) === true && !row.completed;
+  return doc.docstatus === 0 && doc.note?.includes(TIMER_NOTE_PREFIX) === true && !row.completed;
 }
 function rowPayload(entry: Entry, timezone: string) {
   // Do not guess billability or send any billing/cost rates. ERPNext sets defaults.
@@ -49,25 +48,180 @@ function rowPayload(entry: Entry, timezone: string) {
   if (fromServerTime(start, timezone) >= fromServerTime(end, timezone)) throw new Error('Dieser Zeitraum kann in der ERPNext-Zeitzone nicht eindeutig gespeichert werden.');
   return { project: entry.project, task: entry.task || null, activity_type: entry.activity, description: entry.description, from_time: start, to_time: end };
 }
-export function createPayload(entry: Entry, profile: Profile, timezone: string) {
-  return { doctype: 'Timesheet', employee: profile.employee, company: profile.company, note: marker(entry.id), time_logs: [rowPayload(entry, timezone)] };
+/** Row content as compared for conflicts; `modified` alone changes with every other row of the timesheet. */
+function fingerprint(row: Partial<Row>): string {
+  const time = (value?: string | null) => (value ?? '').replace('T', ' ').slice(0, 19);
+  return JSON.stringify([row.project || '', row.task || '', row.activity_type || '', row.description || '', time(row.from_time), time(row.to_time)]);
 }
-export function checkWritable(doc: Timesheet, entry: Entry, profile: Profile): void {
+/** Marks a monthly timesheet in its standard `note` field. */
+export function monthNote(entry: Pick<Entry, 'project' | 'start'>, timezone: string): string {
+  return `TockeryMonth:${toServerTime(entry.start, timezone).slice(0, 7)}|${encodeURIComponent(entry.project)}`;
+}
+// The note is a rich text field, so users may have added markup or text around the marker.
+const monthOf = (note?: string | null) => /TockeryMonth:\d{4}-\d{2}\|[^\s<]*/.exec(note ?? '')?.[0];
+/** Recognizes the row of an entry whose upload was not confirmed. ERPNext rejects overlapping rows of one employee. */
+function isRowOf(row: Row, entry: Entry, timezone: string): boolean {
+  if (!row.from_time || !row.to_time) return false;
+  const content = { project: entry.project, activity_type: entry.activity, from_time: toServerTime(entry.start, timezone), to_time: toServerTime(entry.end, timezone) };
+  // Entries that were never sent must match completely, or their own description would be lost.
+  return entry.status === 'uncertain'
+    ? fingerprint({ ...row, task: '', description: '' }) === fingerprint(content)
+    : fingerprint(row) === fingerprint({ ...content, task: entry.task, description: entry.description });
+}
+export function checkWritable(doc: Timesheet, row: Row, entry: Entry, profile: Profile): void {
   if (doc.owner !== profile.user || doc.employee !== profile.employee || doc.docstatus !== 0) throw new Error('Dieser Timesheet gehört nicht dir oder ist bereits eingereicht/gesperrt.');
-  if (entry.remote && doc.modified !== entry.remote.modified) throw new Error('Konflikt: Der Timesheet wurde inzwischen in ERPNext geändert. Bitte den Serverstand übernehmen.');
+  if (entry.remote && doc.modified !== entry.remote.modified && fingerprint(row) !== entry.remote.base) throw new Error('Konflikt: Der Timesheet wurde inzwischen in ERPNext geändert. Bitte den Serverstand übernehmen.');
 }
 export function remoteEntry(doc: Timesheet, row: Row, scope: string, timezone: string, id: string): Entry {
   return { id, scope, project: row.project ?? '', task: row.task || undefined, activity: row.activity_type ?? '', description: row.description ?? '',
     start: fromServerTime(row.from_time, timezone), end: fromServerTime(row.to_time ?? '', timezone), status: 'synced',
-    remote: { name: doc.name, row: row.name, modified: doc.modified, docstatus: doc.docstatus, owner: doc.owner, workflow: doc.workflow_state } };
+    remote: { name: doc.name, row: row.name, modified: doc.modified, docstatus: doc.docstatus, owner: doc.owner, workflow: doc.workflow_state, base: fingerprint(row) } };
 }
 export async function getDoc(connection: Connection, name: string, api: Transport): Promise<Timesheet> {
   return api(connection, 'GET', 'api/method/frappe.client.get', { doctype: 'Timesheet', name });
 }
-async function replaceFromDoc(entry: Entry, doc: Timesheet, timezone: string) {
-  const row = entry.remote ? doc.time_logs.find(r => r.name === entry.remote!.row) : doc.time_logs[0];
+async function replaceFromDoc(entry: Entry, doc: Timesheet, timezone: string, rowName = entry.remote?.row) {
+  const row = rowName ? doc.time_logs.find(r => r.name === rowName) : doc.time_logs[0];
   if (!row) throw new Error('Die Zeitzeile wurde in ERPNext entfernt. Bitte den Serverstand prüfen.');
-  await store.update(s => ({ ...s, entries: s.entries.map(e => e.id === entry.id ? remoteEntry(doc, row, entry.scope, timezone, entry.id) : e) }));
+  await store.update(s => ({ ...s, entries: s.entries
+    .filter(e => e.id === entry.id || !(e.scope === entry.scope && e.remote?.name === doc.name && e.remote.row === row.name))
+    .map(e => e.id === entry.id ? remoteEntry(doc, row, entry.scope, timezone, entry.id) : e) }));
+}
+type Context = { connection: Connection; profile: Profile; timezone: string; api: Transport };
+export const isGone = (error: unknown) => /ERPNext HTTP 404|DoesNotExistError/.test(String(error));
+const lostRace = (error: unknown) => /TimestampMismatchError/.test(String(error));
+
+/** Repeats a read-modify-write cycle when another device saved the same timesheet in between. */
+async function withRetry<T>(run: () => Promise<T>): Promise<T> {
+  for (let attempt = 1; ; attempt++) {
+    try { return await run(); }
+    catch (error) { if (!lostRace(error) || attempt === 4) throw error; }
+  }
+}
+function saveDoc({ connection, api }: Context, doc: Timesheet): Promise<Timesheet> {
+  // frappe.client.save checks doc.modified atomically in the server save transaction.
+  return api<Timesheet>(connection, 'POST', 'api/method/frappe.client.save', { doc });
+}
+async function markUncertain(entry: Entry) {
+  // Persist uncertainty BEFORE writing. A crash or lost response must never repeat an insert.
+  await store.update(s => ({ ...s, entries: s.entries.map(e => e.id === entry.id ? { ...e, status: 'uncertain', error: undefined } : e) }));
+}
+type Uploaded = { doc: Timesheet; row: string };
+/** Finds an entry that ERPNext already stored, through a lost response or another device. */
+async function findUploaded({ connection, profile, timezone, api }: Context, entry: Entry): Promise<Uploaded | null> {
+  const found = await listAll<{ name: string }>(connection, 'Timesheet', ['name'], [
+    ['owner', '=', profile.user], ['employee', '=', profile.employee], ['docstatus', '<', 2],
+    ['start_date', '<=', toServerTime(entry.start, timezone).slice(0, 10)], ['end_date', '>=', toServerTime(entry.end, timezone).slice(0, 10)],
+  ], api);
+  const matches: Uploaded[] = [];
+  for (const { name } of found) {
+    const doc = await getDoc(connection, name, api);
+    matches.push(...doc.time_logs.filter(row => isRowOf(row, entry, timezone)).map(row => ({ doc, row: row.name })));
+  }
+  if (matches.length > 1) throw new Error('Übertragung unklar: Mehrere passende Zeitzeilen gefunden. Bitte in ERPNext prüfen.');
+  return matches[0] ?? null;
+}
+async function addToMonth(ctx: Context, entry: Entry): Promise<Uploaded> {
+  const { connection, profile, timezone, api } = ctx;
+  const note = monthNote(entry, timezone);
+  const row = { doctype: 'Timesheet Detail', ...rowPayload(entry, timezone) };
+  return withRetry(async () => {
+    // Submitted timesheets are closed, so later entries start a supplement.
+    const drafts = await listAll<{ name: string; note?: string }>(connection, 'Timesheet', ['name', 'note'], [
+      ['owner', '=', profile.user], ['employee', '=', profile.employee], ['docstatus', '=', 0], ['note', 'like', `%${note.split('|')[0]}%`],
+    ], api);
+    // Two devices may have created a draft at the same time. The list is sorted, so all continue with the same one.
+    const draft = drafts.find(d => monthOf(d.note) === note);
+    if (!draft) {
+      await markUncertain(entry);
+      const created = await api<Timesheet>(connection, 'POST', 'api/resource/Timesheet', {
+        doctype: 'Timesheet', employee: profile.employee, company: profile.company,
+        parent_project: entry.project || null, note, time_logs: [row],
+      });
+      return { doc: created, row: created.time_logs[0].name };
+    }
+    const doc = await getDoc(connection, draft.name, api);
+    const present = doc.time_logs.find(r => isRowOf(r, entry, timezone));
+    if (present) return { doc, row: present.name };
+    const known = new Set(doc.time_logs.map(r => r.name));
+    await markUncertain(entry);
+    const saved = await saveDoc(ctx, { ...doc, time_logs: [...doc.time_logs, row as unknown as Row] });
+    const added = saved.time_logs.find(r => !known.has(r.name));
+    if (!added) throw new Error('ERPNext hat die neue Zeitzeile nicht bestätigt.');
+    return { doc: saved, row: added.name };
+  });
+}
+async function upload(ctx: Context, entry: Entry): Promise<void> {
+  const uploaded = await findUploaded(ctx, entry);
+  if (!uploaded && entry.status === 'uncertain') throw new Error('Übertragung unklar: Noch kein Timesheet gefunden. Es wird kein zweiter angelegt. Bitte ERPNext prüfen; lokale Daten bleiben erhalten.');
+  const { doc, row } = uploaded ?? await addToMonth(ctx, entry);
+  await replaceFromDoc(entry, doc, ctx.timezone, row);
+}
+async function loadRow(ctx: Context, entry: Entry): Promise<{ doc: Timesheet; row: Row } | null> {
+  let doc: Timesheet;
+  try { doc = await getDoc(ctx.connection, entry.remote!.name, ctx.api); }
+  catch (error) { if (isGone(error)) return null; throw error; }
+  const row = doc.time_logs.find(r => r.name === entry.remote!.row);
+  if (!row) return null;
+  checkWritable(doc, row, entry, ctx.profile);
+  return { doc, row };
+}
+async function removeRow(ctx: Context, entry: Entry): Promise<void> {
+  await withRetry(async () => {
+    const found = await loadRow(ctx, entry);
+    if (!found) return;
+    const { doc, row } = found;
+    if (doc.time_logs.length > 1) {
+      await saveDoc(ctx, { ...doc, time_logs: doc.time_logs.filter(r => r !== row) });
+      return;
+    }
+    // DELETE is unconditional. Releasing the note first keeps other devices from adding rows meanwhile.
+    if (monthOf(doc.note)) await saveDoc(ctx, { ...doc, note: '' });
+    try { await ctx.api(ctx.connection, 'DELETE', `api/resource/Timesheet/${encodeURIComponent(doc.name)}`, {}); }
+    catch (error) { if (!isGone(error)) throw error; }
+  });
+}
+async function move(ctx: Context, entry: Entry): Promise<void> {
+  // Reject times ERPNext cannot store before the old row is removed.
+  const target = rowPayload(entry, ctx.timezone);
+  await store.update(s => ({ ...s, entries: s.entries.map(e => e.id === entry.id ? { ...e, moving: true } : e) }));
+  // Remove first: ERPNext rejects overlapping rows. The local entry keeps the data until the new row is confirmed.
+  try { await removeRow(ctx, entry); }
+  catch (error) {
+    const found = /PermissionError/.test(String(error)) ? await loadRow(ctx, entry) : null;
+    if (!found || fingerprint(found.row) !== fingerprint(target)) throw error;
+    // Without delete permission an otherwise unchanged timer stays in its own timesheet.
+    return replaceFromDoc(entry, found.doc, ctx.timezone);
+  }
+  const detached: Entry = { ...entry, status: 'pending', remote: undefined, moving: undefined, error: undefined };
+  await store.update(s => ({ ...s, entries: s.entries.map(e => e.id === entry.id ? detached : e) }));
+  await upload(ctx, detached);
+}
+async function updateRow(ctx: Context, entry: Entry): Promise<void> {
+  const found = await loadRow(ctx, entry);
+  if (!found && !entry.moving) throw new Error('Konflikt: Zeitzeile wurde in ERPNext gelöscht.');
+  const month = monthOf(found?.doc.note);
+  if (!found || entry.moving || (month && month !== monthNote(entry, ctx.timezone))) return move(ctx, entry);
+  const payload = rowPayload(entry, ctx.timezone);
+  const saved = await withRetry(async () => {
+    const current = await loadRow(ctx, entry);
+    if (!current) throw new Error('Konflikt: Zeitzeile wurde in ERPNext gelöscht.');
+    const { doc, row } = current;
+    if (fingerprint(row) === fingerprint(payload)) return doc;
+    if (row.activity_type !== entry.activity) {
+      // Let ERPNext recalculate rates for the new activity.
+      delete row.billing_rate;
+      delete row.costing_rate;
+    }
+    Object.assign(row, payload);
+    return saveDoc(ctx, doc);
+  });
+  await replaceFromDoc(entry, saved, ctx.timezone);
+}
+/** A failed write is only repeated when ERPNext definitely rejected it. */
+function failedStatus(entry: Entry, message: string): Entry['status'] {
+  if (entry.remote) return entry.moving && entry.status !== 'deleting' && message.startsWith('ERPNext ') ? 'pending' : 'conflict';
+  return /^ERPNext HTTP 4\d\d \((?:ValidationError|OverlapError|PermissionError|AuthenticationError|MandatoryError|LinkValidationError|InvalidStatusError|TimestampMismatchError)\)/.test(message) ? 'pending' : entry.status;
 }
 let syncing = false;
 export function isSyncing() { return syncing; }
@@ -82,54 +236,17 @@ export async function syncWorkspace(api: Transport = transport): Promise<void> {
     const user = await api<string>(connection, 'GET', 'api/method/frappe.auth.get_logged_user', {});
     if (user !== profile.user) throw new Error('Der angemeldete Benutzer hat sich geändert. Bitte neu verbinden.');
     const jobs = initial.entries.filter(e => e.scope === scope && ['pending', 'uncertain', 'deleting'].includes(e.status));
+    const ctx: Context = { connection, profile, timezone: initial.timezone, api };
     for (const entry of jobs) {
       try {
-        if (!entry.remote) {
-          const found = await listAll<{ name: string }>(connection, 'Timesheet', ['name'], [['owner', '=', profile.user], ['employee', '=', profile.employee], ['note', 'like', `%${marker(entry.id)}%`]], api);
-          if (found.length > 1) throw new Error('Mehrere Timesheets mit derselben Tockery-ID gefunden. Bitte in ERPNext prüfen.');
-          if (found.length === 1) {
-            const recovered = await getDoc(connection, found[0].name, api);
-            if (recovered.owner !== profile.user || recovered.employee !== profile.employee || !recovered.note?.includes(marker(entry.id)) || recovered.time_logs.length !== 1) {
-              throw new Error('Das gefundene Timesheet lässt sich nicht eindeutig zuordnen. Bitte in ERPNext prüfen.');
-            }
-            await replaceFromDoc(entry, recovered, initial.timezone);
-            continue;
-          }
-          if (entry.status === 'uncertain') throw new Error('Übertragung unklar: Noch kein Timesheet gefunden. Es wird kein zweiter angelegt. Bitte ERPNext prüfen; lokale Daten bleiben erhalten.');
-          const payload = createPayload(entry, profile, initial.timezone);
-          // Persist uncertainty BEFORE POST. A crash or lost response must never repeat an insert.
-          await store.update(s => ({ ...s, entries: s.entries.map(e => e.id === entry.id ? { ...e, status: 'uncertain', error: undefined } : e) }));
-          const doc = await api<Timesheet>(connection, 'POST', 'api/resource/Timesheet', payload);
-          await replaceFromDoc(entry, doc, initial.timezone);
-        } else {
-          const doc = await getDoc(connection, entry.remote.name, api);
-          checkWritable(doc, entry, profile);
-          const row = doc.time_logs.find(r => r.name === entry.remote!.row);
-          if (!row) throw new Error('Konflikt: Zeitzeile wurde in ERPNext gelöscht.');
-          if (entry.status === 'deleting') {
-            if (doc.time_logs.length === 1) {
-              await api(connection, 'DELETE', `api/resource/Timesheet/${encodeURIComponent(doc.name)}`, {});
-            } else {
-              doc.time_logs = doc.time_logs.filter(r => r.name !== row.name);
-              await api(connection, 'POST', 'api/method/frappe.client.save', { doc });
-            }
-            await store.update(s => ({ ...s, entries: s.entries.filter(e => e.id !== entry.id) }));
-          } else {
-            if (row.activity_type !== entry.activity) {
-            // Let ERPNext recalculate rates for the new activity.
-            delete row.billing_rate;
-            delete row.costing_rate;
-          }
-          Object.assign(row, rowPayload(entry, initial.timezone));
-            // frappe.client.save checks doc.modified atomically in the server save transaction.
-            const saved = await api<Timesheet>(connection, 'POST', 'api/method/frappe.client.save', { doc });
-            await replaceFromDoc(entry, saved, initial.timezone);
-          }
-        }
+        if (!entry.remote) await upload(ctx, entry);
+        else if (entry.status === 'deleting') {
+          await removeRow(ctx, entry);
+          await store.update(s => ({ ...s, entries: s.entries.filter(e => e.id !== entry.id) }));
+        } else await updateRow(ctx, entry);
       } catch (error) {
         const message = String(error instanceof Error ? error.message : error);
-        await store.update(s => ({ ...s, entries: s.entries.map(e => e.id === entry.id ? { ...e,
-          status: e.remote ? 'conflict' : (/^ERPNext HTTP 4\d\d \((?:ValidationError|OverlapError|PermissionError|AuthenticationError|MandatoryError|LinkValidationError|InvalidStatusError)\)/.test(message) ? 'pending' : e.status), error: message } : e) }));
+        await store.update(s => ({ ...s, entries: s.entries.map(e => e.id === entry.id ? { ...e, status: failedStatus(e, message), error: message } : e) }));
       }
     }
     // Import all accessible own sheets in the last 90 days, including external changes.
@@ -141,18 +258,18 @@ export async function syncWorkspace(api: Transport = transport): Promise<void> {
       let doc: Timesheet;
       try { doc = await getDoc(connection, name, api); }
       catch (error) {
-        if (!String(error).includes('ERPNext HTTP 404')) throw error;
+        if (!isGone(error)) throw error;
         // Deleted in ERPNext: drop clean copies, keep unsent local changes visible as conflicts.
         await store.update(s => ({ ...s, entries: s.entries.filter(e => !(e.scope === scope && e.remote?.name === name && e.status === 'synced'))
-          .map(e => e.scope === scope && e.remote?.name === name ? { ...e, status: 'conflict', error: 'Der Timesheet wurde in ERPNext gelöscht.' } : e) }));
+          .map(e => e.scope === scope && e.remote?.name === name && !e.moving ? { ...e, status: 'conflict', error: 'Der Timesheet wurde in ERPNext gelöscht.' } : e) }));
         continue;
       }
       if (doc.owner !== profile.user || doc.employee !== profile.employee) continue;
       await store.update(s => {
-        // Still awaiting its own confirmation; the next sync links it via the marker.
-        if (s.entries.some(e => e.scope === scope && !e.remote && doc.note?.includes(marker(e.id)))) return s;
         const existing = s.entries.filter(e => e.scope === scope && e.remote?.name === doc.name);
-        const imported = doc.time_logs.filter(row => row.from_time && row.to_time && !openTimerRow(doc, row)).map(row => {
+        const imported = doc.time_logs.filter(row => row.from_time && row.to_time && !openTimerRow(doc, row)
+          // Still awaiting its own confirmation; the next sync links it.
+          && !s.entries.some(e => e.scope === scope && !e.remote && isRowOf(row, e, initial.timezone))).map(row => {
           const prior = existing.find(e => e.remote!.row === row.name);
           if (prior && prior.status !== 'synced') return prior;
           return remoteEntry(doc, row, scope, initial.timezone, prior?.id ?? `${doc.name}/${row.name}`);
@@ -171,7 +288,7 @@ export async function acceptServer(entry: Entry): Promise<void> {
   try {
     doc = await getDoc(state.connection, entry.remote.name, transport);
   } catch (error) {
-    if (!/ERPNext HTTP 404|DoesNotExistError/.test(String(error))) throw error;
+    if (!isGone(error)) throw error;
   }
   if (!doc?.time_logs.some(row => row.name === entry.remote!.row)) {
     await store.update(s => ({ ...s, entries: s.entries.filter(e => e.id !== entry.id) }));

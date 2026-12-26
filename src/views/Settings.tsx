@@ -37,7 +37,7 @@ export function Settings({ state, run, confirm }: ViewProps) {
             disabled={!!state.timer} onChange={event => run(() => setSharedTimerEnabled(event.target.checked))} />
           Laufenden Timer auf anderen Geräten anzeigen
         </Label>
-        <p className="muted">Auf jedem Gerät aktivieren. Eure ERPNext-Administration muss den gemeinsamen Timer einmalig einrichten.</p>
+        <p className="muted">Auf jedem Gerät aktivieren. Starten und Stoppen erfordern dann eine Verbindung zu ERPNext.</p>
       </div>}
       <SignInStatus busy={busy} error={error} />
       <Label htmlFor="s-zone">Zeitzone des ERPNext-Servers</Label>
