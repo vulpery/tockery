@@ -1,0 +1,61 @@
+import { expect, test, type Page } from '@playwright/test';
+
+const user = 'anna@example.test';
+const time = (day: number, hour: number) => new Date(2026, 11, day, hour).getTime();
+const stamp = (day: number, hour: number) => `2026-12-${String(day).padStart(2, '0')} ${String(hour).padStart(2, '0')}:00:00`;
+
+/** Runs the app against an in-memory ERPNext behind the Tauri bridge. */
+async function connect(page: Page) {
+  const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const row = (name: string, day: number, hour: number, description: string) => ({ name, project: 'PROJ-1', activity_type: 'Entwicklung', description, from_time: stamp(day, hour), to_time: stamp(day, hour + 2) });
+  const docs = { 'TS-1': { name: 'TS-1', modified: '1', docstatus: 0, owner: user, employee: 'EMP-1', note: 'TockeryMonth:2026-12|PROJ-1', time_logs: [row('a', 1, 9, 'Konzept'), row('b', 2, 9, 'Umsetzung')] } };
+  const state = { version: 1, connection: { server: 'https://erp.example.test', clientId: 'x' }, profile: { user, employee: 'EMP-1', name: 'Anna', company: 'Vulpery' },
+    projects: [{ id: 'PROJ-1', name: 'Webseite', customer: 'Kunde' }], activities: ['Entwicklung'], entries: [], timer: null, draft: { project: '', activity: 'Entwicklung', description: '' },
+    recentProjects: [], theme: 'light', timezone, lastSync: null, onboarded: true };
+  await page.addInitScript(({ docs, state }) => {
+    const server = docs as Record<string, any>;
+    const erp = ({ path, payload }: any) => {
+      if (path.endsWith('get_logged_user')) return state.profile.user;
+      if (path.endsWith('get_list')) return Object.values(server).map(d => ({ name: d.name, note: d.note }));
+      if (path.endsWith('client.get')) return structuredClone(server[payload.name]);
+      if (path.endsWith('client.submit')) { Object.assign(server[payload.doc.name], { docstatus: 1, modified: '2' }); return server[payload.doc.name]; }
+      throw `Unexpected ${path}`;
+    };
+    Object.assign(window, { isTauri: true, __TAURI_EVENT_PLUGIN_INTERNALS__: { unregisterListener() {} }, __TAURI_INTERNALS__: {
+      metadata: { currentWindow: { label: 'main' }, currentWebview: { label: 'main' } }, transformCallback: () => 1,
+      invoke: async (command: string, args: any) => command === 'load_state' ? state : command === 'erp_request' ? { message: erp(args) } : null,
+    } });
+  }, { docs, state });
+}
+
+test('shows the month and submits the timesheet after confirmation', async ({ page }) => {
+  await page.clock.setFixedTime(new Date(time(22, 16)));
+  await connect(page);
+  await page.goto('/');
+  await page.getByRole('navigation').getByRole('button', { name: 'Timesheet' }).click();
+  await expect(page.getByRole('heading', { name: 'Dezember 2026' })).toBeVisible();
+  await expect(page.locator('.sum')).toContainText('04:00');
+  await expect(page.locator('.day')).toHaveCount(2);
+  const sheets = page.getByRole('list', { name: 'Timesheets' });
+  await expect(sheets).toContainText('Entwurf');
+  await sheets.getByRole('button', { name: 'Einreichen' }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Abbrechen' }).click();
+  await expect(sheets).toContainText('Entwurf');
+  await sheets.getByRole('button', { name: 'Einreichen' }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Einreichen' }).click();
+  await expect(sheets).toContainText('Eingereicht');
+  await expect(sheets.getByRole('button')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Konzept bearbeiten' })).toBeDisabled();
+  await page.getByRole('button', { name: 'Vorheriger Monat' }).click();
+  await expect(page.getByText('In diesem Monat ist keine Zeit erfasst.')).toBeVisible();
+});
+
+test('keeps the timesheet inside a phone viewport', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 740 });
+  await page.clock.setFixedTime(new Date(time(22, 16)));
+  await connect(page);
+  await page.goto('/');
+  await page.getByRole('navigation').getByRole('button', { name: 'Timesheet' }).click();
+  await expect(page.getByRole('button', { name: 'Einreichen' })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(360);
+});

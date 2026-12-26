@@ -68,7 +68,11 @@ fn endpoint_allowed(method: &str, path: &str) -> bool {
         ),
         "POST" => matches!(
             path,
-            "api/resource/Timesheet" | "api/method/frappe.client.save"
+            "api/resource/Timesheet"
+                | "api/method/frappe.client.save"
+                | "api/method/frappe.client.submit"
+                | "api/method/frappe.model.workflow.get_transitions"
+                | "api/method/frappe.model.workflow.apply_workflow"
         ),
         "DELETE" => path
             .strip_prefix("api/resource/Timesheet/")
@@ -379,6 +383,12 @@ mod tests {
     #[test]
     fn restricts_api_surface() {
         assert!(endpoint_allowed("POST", "api/resource/Timesheet"));
+        assert!(endpoint_allowed("POST", "api/method/frappe.client.submit"));
+        assert!(endpoint_allowed(
+            "POST",
+            "api/method/frappe.model.workflow.apply_workflow"
+        ));
+        assert!(!endpoint_allowed("POST", "api/method/frappe.client.delete"));
         assert!(!endpoint_allowed("POST", "api/resource/User"));
         assert!(!endpoint_allowed("GET", "https://example.com"));
         assert!(!endpoint_allowed(

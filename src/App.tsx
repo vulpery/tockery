@@ -3,7 +3,7 @@ import { TooltipProvider } from '@/components/ui/tooltip';
 import { Button } from '@/components/ui/button';
 import { listen } from '@tauri-apps/api/event';
 import { getCurrentWindow } from '@tauri-apps/api/window';
-import { ChartColumn, RefreshCw, Settings as SettingsIcon, Timer, X } from 'lucide-react';
+import { CalendarDays, ChartColumn, RefreshCw, Settings as SettingsIcon, Timer, X } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { errorText, runSync, startTimer, stopTimer } from './actions';
 import './App.css';
@@ -15,6 +15,7 @@ import { refreshSharedTimer } from './sharedTimer';
 import { showTimerNotice, timerNotice } from './timerNotification';
 import { Reports } from './views/Reports';
 import { Settings } from './views/Settings';
+import { Timesheet } from './views/Timesheet';
 import { Tracker, useNow } from './views/Tracker';
 import { Welcome } from './views/Welcome';
 
@@ -25,7 +26,7 @@ export type ViewProps = {
   edit: (request: FormRequest) => void;
   confirm: (request: ConfirmRequest) => void;
 };
-const views = [['tracker', 'Tracker', Timer], ['reports', 'Auswertung', ChartColumn], ['settings', 'Einstellungen', SettingsIcon]] as const;
+const views = [['tracker', 'Tracker', Timer], ['timesheet', 'Timesheet', CalendarDays], ['reports', 'Auswertung', ChartColumn], ['settings', 'Einstellungen', SettingsIcon]] as const;
 
 export default function App() {
   const state = useSyncExternalStore(store.subscribe, store.get);
@@ -125,6 +126,7 @@ export default function App() {
       {(error || syncError) && <Alert variant="destructive" className="mb-3 flex items-center justify-between"><AlertDescription>{error || syncError}</AlertDescription><Button variant="ghost" size="icon-sm" className="icon" aria-label="Meldung schließen" onClick={() => error ? setError('') : setSyncError('')}><X size={16} /></Button></Alert>}
       {timerError && view === 'tracker' && <Alert variant="destructive" className="mb-3"><AlertDescription>Gemeinsamer Timer: {timerError}</AlertDescription></Alert>}
       {view === 'tracker' && <Tracker {...props} toggle={() => void toggle()} />}
+      {view === 'timesheet' && <Timesheet {...props} />}
       {view === 'reports' && <Reports {...props} />}
       {view === 'settings' && <Settings {...props} />}
     </main>
