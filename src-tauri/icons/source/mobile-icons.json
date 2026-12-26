@@ -1,0 +1,6 @@
+{
+  "default": "tockery-icon.svg",
+  "bg_color": "#17243B",
+  "android_fg": "tockery-android-foreground.svg",
+  "android_monochrome": "tockery-android-monochrome.svg"
+}

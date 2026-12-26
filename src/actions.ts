@@ -78,6 +78,17 @@ export async function stopTimer(override?: Fields & Times) {
     return { ...s, timer: null, entries: [...s.entries, entry], draft: { ...fieldsOf(entry), description: '' }, recentProjects: recent(s, entry.project) };
   });
 }
+/** Moves the start so that the running timer shows the given duration now. */
+export function setTimerDuration(ms: number) {
+  return store.update(s => {
+    if (!s.timer) throw new Error('Es läuft kein Timer.');
+    if (s.timer.shared) throw new Error('Die Laufzeit eines gemeinsamen Timers kann hier nicht geändert werden.');
+    const end = second(Date.now());
+    const timer = { ...s.timer, start: end - ms };
+    validateEntry({ ...timer, end }, entriesOf(s));
+    return { ...s, timer };
+  });
+}
 export function discardTimer() {
   return store.update(s => {
     if (s.timer?.shared) throw new Error('Einen gemeinsamen Timer bitte in Tockery oder ERPNext abschließen.');
