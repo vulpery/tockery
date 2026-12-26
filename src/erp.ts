@@ -49,7 +49,7 @@ function rowPayload(entry: Entry, timezone: string) {
   return { project: entry.project, task: entry.task || null, activity_type: entry.activity, description: entry.description, from_time: start, to_time: end };
 }
 /** Row content as compared for conflicts; `modified` alone changes with every other row of the timesheet. */
-function fingerprint(row: Partial<Row>): string {
+export function fingerprint(row: Partial<Row>): string {
   const time = (value?: string | null) => (value ?? '').replace('T', ' ').slice(0, 19);
   return JSON.stringify([row.project || '', row.task || '', row.activity_type || '', row.description || '', time(row.from_time), time(row.to_time)]);
 }
@@ -102,6 +102,29 @@ function saveDoc({ connection, api }: Context, doc: Timesheet): Promise<Timeshee
   // frappe.client.save checks doc.modified atomically in the server save transaction.
   return api<Timesheet>(connection, 'POST', 'api/method/frappe.client.save', { doc });
 }
+/** Workflow actions the user may take on a draft, or null if ERPNext does not tell. */
+export async function workflowActions(connection: Connection, doc: Timesheet, api: Transport = transport): Promise<string[] | null> {
+  try {
+    const transitions = await api<{ action: string }[] | undefined>(connection, 'POST', 'api/method/frappe.model.workflow.get_transitions', { doc });
+    return [...new Set((transitions ?? []).map(t => t.action))];
+  } catch (error) {
+    if (/ERPNext HTTP \d/.test(String(error))) return null;
+    throw error;
+  }
+}
+const workflowStart = () => { const s = store.get(); return s.workflowStart[scopeOf(s)]; };
+/** A draft sent for approval is closed until the workflow hands it back to the user. */
+async function isLocked({ connection, api }: Context, doc: Timesheet): Promise<boolean> {
+  const start = workflowStart();
+  if (doc.docstatus !== 0 || !doc.workflow_state || !start || doc.workflow_state === start) return false;
+  return (await workflowActions(connection, doc, api))?.length === 0;
+}
+async function acceptsRows({ connection, api }: Context, doc: Timesheet): Promise<boolean> {
+  if (doc.docstatus !== 0) return false;
+  if (!doc.workflow_state) return true;
+  const start = workflowStart();
+  return start ? doc.workflow_state === start : (await workflowActions(connection, doc, api))?.length !== 0;
+}
 async function markUncertain(entry: Entry) {
   // Persist uncertainty BEFORE writing. A crash or lost response must never repeat an insert.
   await store.update(s => ({ ...s, entries: s.entries.map(e => e.id === entry.id ? { ...e, status: 'uncertain', error: undefined } : e) }));
@@ -131,16 +154,21 @@ async function addToMonth(ctx: Context, entry: Entry): Promise<Uploaded> {
       ['owner', '=', profile.user], ['employee', '=', profile.employee], ['docstatus', '=', 0], ['note', 'like', `%${note.split('|')[0]}%`],
     ], api);
     // Two devices may have created a draft at the same time. The list is sorted, so all continue with the same one.
-    const draft = drafts.find(d => monthOf(d.note) === note);
-    if (!draft) {
+    let doc: Timesheet | undefined;
+    for (const draft of drafts.filter(d => monthOf(d.note) === note)) {
+      const candidate = await getDoc(connection, draft.name, api);
+      if (await acceptsRows(ctx, candidate)) { doc = candidate; break; }
+    }
+    if (!doc) {
       await markUncertain(entry);
       const created = await api<Timesheet>(connection, 'POST', 'api/resource/Timesheet', {
         doctype: 'Timesheet', employee: profile.employee, company: profile.company,
         parent_project: entry.project || null, note, time_logs: [row],
       });
+      const start = created.workflow_state;
+      if (start) await store.update(s => ({ ...s, workflowStart: { ...s.workflowStart, [scopeOf(s)]: start } }));
       return { doc: created, row: created.time_logs[0].name };
     }
-    const doc = await getDoc(connection, draft.name, api);
     const present = doc.time_logs.find(r => isRowOf(r, entry, timezone));
     if (present) return { doc, row: present.name };
     const known = new Set(doc.time_logs.map(r => r.name));
@@ -164,6 +192,7 @@ async function loadRow(ctx: Context, entry: Entry): Promise<{ doc: Timesheet; ro
   const row = doc.time_logs.find(r => r.name === entry.remote!.row);
   if (!row) return null;
   checkWritable(doc, row, entry, ctx.profile);
+  if (await isLocked(ctx, doc)) throw new Error('Konflikt: Das Timesheet wartet in ERPNext auf die Freigabe.');
   return { doc, row };
 }
 async function removeRow(ctx: Context, entry: Entry): Promise<void> {
@@ -223,7 +252,31 @@ function failedStatus(entry: Entry, message: string): Entry['status'] {
   if (entry.remote) return entry.moving && entry.status !== 'deleting' && message.startsWith('ERPNext ') ? 'pending' : 'conflict';
   return /^ERPNext HTTP 4\d\d \((?:ValidationError|OverlapError|PermissionError|AuthenticationError|MandatoryError|LinkValidationError|InvalidStatusError|TimestampMismatchError)\)/.test(message) ? 'pending' : entry.status;
 }
+/** Takes over the server state of a timesheet and keeps unsent local changes. */
+export async function importDoc(ctx: Context, doc: Timesheet): Promise<void> {
+  const locked = await isLocked(ctx, doc) || undefined;
+  await store.update(s => {
+    const scope = scopeOf(s);
+    const existing = s.entries.filter(e => e.scope === scope && e.remote?.name === doc.name);
+    const imported = doc.time_logs.filter(row => row.from_time && row.to_time && !openTimerRow(doc, row)
+      // Still awaiting its own confirmation; the next sync links it.
+      && !s.entries.some(e => e.scope === scope && !e.remote && isRowOf(row, e, ctx.timezone))).map(row => {
+      const prior = existing.find(e => e.remote!.row === row.name);
+      if (prior && prior.status !== 'synced') return prior;
+      const entry = remoteEntry(doc, row, scope, ctx.timezone, prior?.id ?? `${doc.name}/${row.name}`);
+      return { ...entry, remote: { ...entry.remote!, locked } };
+    });
+    const missing = existing.filter(e => e.status !== 'synced' && !doc.time_logs.some(r => r.name === e.remote!.row));
+    return { ...s, entries: [...s.entries.filter(e => !(e.scope === scope && e.remote?.name === doc.name)), ...imported, ...missing] };
+  });
+}
 let syncing = false;
+/** Keeps the sync away while timesheets are submitted. */
+export async function withoutSync<T>(run: () => Promise<T>): Promise<T> {
+  if (syncing) throw new Error('Der Abgleich läuft noch. Bitte kurz warten.');
+  syncing = true;
+  try { return await run(); } finally { syncing = false; }
+}
 export function isSyncing() { return syncing; }
 export async function syncWorkspace(api: Transport = transport): Promise<void> {
   if (syncing) return;
@@ -265,18 +318,7 @@ export async function syncWorkspace(api: Transport = transport): Promise<void> {
         continue;
       }
       if (doc.owner !== profile.user || doc.employee !== profile.employee) continue;
-      await store.update(s => {
-        const existing = s.entries.filter(e => e.scope === scope && e.remote?.name === doc.name);
-        const imported = doc.time_logs.filter(row => row.from_time && row.to_time && !openTimerRow(doc, row)
-          // Still awaiting its own confirmation; the next sync links it.
-          && !s.entries.some(e => e.scope === scope && !e.remote && isRowOf(row, e, initial.timezone))).map(row => {
-          const prior = existing.find(e => e.remote!.row === row.name);
-          if (prior && prior.status !== 'synced') return prior;
-          return remoteEntry(doc, row, scope, initial.timezone, prior?.id ?? `${doc.name}/${row.name}`);
-        });
-        const missing = existing.filter(e => e.status !== 'synced' && !doc.time_logs.some(r => r.name === e.remote!.row));
-        return { ...s, entries: [...s.entries.filter(e => !(e.scope === scope && e.remote?.name === doc.name)), ...imported, ...missing] };
-      });
+      await importDoc(ctx, doc);
     }
     await store.update(s => ({ ...s, lastSync: Date.now() }));
   } finally { syncing = false; }

@@ -7,7 +7,9 @@ const connectionSchema = z.union([
 const profileSchema = z.object({ user: z.string(), employee: z.string(), name: z.string(), company: z.string() });
 const projectSchema = z.object({ id: z.string(), name: z.string(), customer: z.string().default('') });
 const fieldsSchema = z.object({ project: z.string(), activity: z.string(), description: z.string(), task: z.string().optional() });
-const remoteSchema = z.object({ name: z.string(), row: z.string(), modified: z.string(), docstatus: z.number(), owner: z.string(), workflow: z.string().optional(), base: z.string().optional() });
+const remoteSchema = z.object({ name: z.string(), row: z.string(), modified: z.string(), docstatus: z.number(), owner: z.string(), workflow: z.string().optional(), base: z.string().optional(),
+  /** A draft that waits for someone else in the approval workflow. */
+  locked: z.boolean().optional() });
 export const entrySchema = fieldsSchema.extend({
   id: z.string(), scope: z.string(), start: z.number().finite(), end: z.number().finite(),
   status: z.enum(['local', 'pending', 'synced', 'uncertain', 'conflict', 'deleting']),
@@ -23,6 +25,8 @@ export const stateSchema = z.object({
     shared: z.object({ name: z.string(), row: z.string() }).optional(),
   }).nullable(),
   sharedTimerScopes: z.array(z.string()).default([]),
+  /** Workflow state of newly created timesheets per scope. */
+  workflowStart: z.record(z.string(), z.string()).default({}),
   draft: fieldsSchema, recentProjects: z.array(z.string()),
   favoriteProjects: z.record(z.string(), z.array(z.string())).default({}),
   theme: z.enum(['light', 'dark', 'system']), timezone: z.string(), lastSync: z.number().nullable(),
@@ -42,7 +46,7 @@ export const localProjects: Project[] = [{ id: 'local-tockery', name: 'Tockery',
 export const localActivities = ['Entwicklung', 'Konzeption', 'Besprechung', 'Organisation'];
 export function initialState(): AppState {
   return { version: 1, browserClients: {}, connection: null, profile: null, projects: localProjects, activities: localActivities,
-    entries: [], timer: null, sharedTimerScopes: [], draft: { project: '', activity: 'Entwicklung', description: '' }, recentProjects: [], favoriteProjects: {},
+    entries: [], timer: null, sharedTimerScopes: [], workflowStart: {}, draft: { project: '', activity: 'Entwicklung', description: '' }, recentProjects: [], favoriteProjects: {},
     theme: 'light', timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'Europe/Berlin', lastSync: null, onboarded: false };
 }
 export function scopeOf(s: AppState): string { return s.connection && s.profile ? `${s.connection.server}|${s.profile.user}` : 'local'; }
@@ -91,7 +95,7 @@ export function validateEntry(entry: Pick<Entry, 'project' | 'activity' | 'start
   if (entries.some(e => e.id !== exclude && e.status !== 'deleting' && e.remote?.docstatus !== 2 && e.start < entry.end && e.end > entry.start)) throw new Error('Dieser Zeitraum überschneidet sich mit einem vorhandenen Eintrag.');
 }
 export function editable(e: Entry, user?: string): boolean {
-  return !['uncertain', 'conflict', 'deleting'].includes(e.status) && (!e.remote || (e.remote.docstatus === 0 && e.remote.owner === user));
+  return !['uncertain', 'conflict', 'deleting'].includes(e.status) && (!e.remote || (e.remote.docstatus === 0 && !e.remote.locked && e.remote.owner === user));
 }
 export function toServerTime(ms: number, timezone: string): string {
   const parts = new Intl.DateTimeFormat('sv-SE', { timeZone: timezone, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' }).formatToParts(ms);

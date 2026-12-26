@@ -78,6 +78,12 @@ Tockery kommt mit den Standardfeldern von ERPNext aus. Custom Fields und Server 
 - Die Überlappungsprüfung für Mitarbeiter in ERPNext sollte aktiv bleiben. Sie macht Zeitzeilen eindeutig und verhindert doppelte Übertragungen.
 - Ein beendeter gemeinsamer Timer zieht beim nächsten Sync in das Monats-Timesheet um. Fehlt die Löschberechtigung für Timesheets, bleibt er in seinem eigenen.
 
+### Einreichen
+
+Unter **Timesheet** zeigt Tockery die eigenen Zeiten eines Projekts pro Monat und reicht das Timesheet nach Bestätigung ein. Voraussetzung ist, dass alle Einträge des Monats abgeglichen sind und kein Timer darin läuft. Hat das Timesheet seit dem letzten Abgleich einen anderen Stand, bricht Tockery ab.
+
+Mit aktivem ERPNext-Workflow bietet Tockery die dort erlaubten Aktionen an, sonst reicht es das Timesheet direkt ein. Dafür braucht der ERPNext-Benutzer das Recht **Submit** auf Timesheet. Wartet ein Entwurf auf die Freigabe, sind seine Einträge schreibgeschützt und neue Zeiten kommen in ein Ergänzungs-Timesheet. Tockery liest den Workflow-Status aus dem Standardfeld `workflow_state`.
+
 ## Gemeinsamer ERPNext-Timer
 
 Tockery kann einen laufenden Timer als offene Timesheet-Zeile speichern. Andere angemeldete Geräte lesen den gleichen Entwurf beim Öffnen, bei Rückkehr zur App und etwa alle 15 Sekunden. Du kannst dieselbe Zeile in Tockery oder im ERPNext-Formular über **Resume Timer → Complete** beenden. Voraussetzung ist eine Online-Verbindung beim Starten und Stoppen.

@@ -120,11 +120,15 @@ output { color: var(--muted); font-size: clamp(34px, 4vw, 46px); font-weight: 65
 .bar .sum { margin-left: auto; color: var(--accent); background: var(--soft); border-radius: 8px; padding: 6px 11px; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .sum small { font-weight: 500; }
 .icon { border: 0; padding: 7px; color: var(--muted); background: transparent; }
-.entries, .empty, .table-card, .week { border: 1px solid var(--line); border-radius: 14px; background: var(--surface); box-shadow: var(--shadow); }
+.entries, .sheets, .empty, .table-card, .week { border: 1px solid var(--line); border-radius: 14px; background: var(--surface); box-shadow: var(--shadow); }
 .entries { list-style: none; margin: 0 0 16px; padding: 0; }
 .entries li { display: grid; grid-template-columns: 4px minmax(80px, 1fr) auto 112px 48px auto; align-items: center; gap: 14px; padding: 12px 10px 12px 16px; }
 .entries .dot { width: 4px; height: 32px; border-radius: 2px; }
 .entries li + li { border-top: 1px solid var(--line); }
+.sheets { list-style: none; margin: 0 0 16px; padding: 0; }
+.sheets li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; padding: 12px 16px; }
+.sheets li + li { border-top: 1px solid var(--line); }
+.sheets .what { flex: 1 1 160px; }
 .what { min-width: 0; overflow-wrap: anywhere; }
 .what span { display: block; font-size: 12px; color: var(--muted); margin-top: 2px; }
 .failed, .problem { color: var(--danger); }
@@ -181,7 +185,7 @@ dd { margin: 0; overflow-wrap: anywhere; }
   nav .connection button[data-slot="button"] { width: auto; min-height: 44px; padding: 6px; white-space: normal; text-align: right; }
   .nav-tabs {
     position: fixed; z-index: 20; inset: auto 0 0;
-    grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0;
+    grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0;
     background: var(--logo-navy); border-top: 1px solid #34425a;
     padding: 6px max(8px, env(safe-area-inset-right)) calc(6px + env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left));
   }
