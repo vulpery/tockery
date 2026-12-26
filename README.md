@@ -30,11 +30,11 @@ Der lokale Port 49167 muss während der Browser-Anmeldung frei sein. ERPNext erf
 
 Im Tracker und beim Nachtragen kannst du bei verbundenem ERPNext unter **Aufgabe** eine lesbare Aufgabe des gewählten Projekts verknüpfen. Dafür benötigt der ERPNext-Benutzer Zugriff auf Task. Die Angabe ist optional. [ERPNext-Timesheets](https://docs.frappe.io/erpnext/timesheets)
 
-Tockery synchronisiert automatisch nach Änderungen, beim Start und in regelmäßigen Abständen. Ein neuer Eintrag ergibt einen Timesheet-Entwurf mit einer Zeitzeile. Die App lädt zugängliche Zeiten des Mitarbeiters aus den letzten 90 Tagen und aktualisiert bereits bekannte Timesheets. Bearbeiten und Löschen sind auf eigene Entwürfe begrenzt. ERPNext prüft die Berechtigungen und führt den Freigabeworkflow aus.
+Tockery synchronisiert automatisch nach Änderungen, beim Start und in regelmäßigen Abständen. Neue Einträge landen in einem Timesheet-Entwurf pro Projekt, Monat und Person, siehe [Monats-Timesheets](#monats-timesheets). Die App lädt zugängliche Zeiten des Mitarbeiters aus den letzten 90 Tagen und aktualisiert bereits bekannte Timesheets. Bearbeiten und Löschen sind auf eigene Entwürfe begrenzt. ERPNext prüft die Berechtigungen und führt den Freigabeworkflow aus.
 
 Die App übernimmt die ERPNext-Vorgaben für Abrechenbarkeit. Im ERPNext-Standard sind neue Zeitzeilen standardmäßig nicht abrechenbar. Abrechenbare Zeiten können in ERPNext markiert werden oder durch bestehende serverseitige Regeln gesetzt werden. ERPNext ermittelt die Abrechnungs- und Kostensätze. [ERPNext-Zeitzeile](https://github.com/frappe/erpnext/blob/version-15/erpnext/projects/doctype/timesheet_detail/timesheet_detail.json)
 
-Bei einer unterbrochenen Anlage sucht Tockery beim nächsten Sync nach der gespeicherten Tockery-ID im Timesheet-Feld `note`. Falls der Serverstand unklar bleibt, zeigt Tockery den lokalen Eintrag als **Unklar**. Beim Bearbeiten prüft ERPNext zusätzlich den Änderungszeitpunkt. Für das Löschen eines ganzen Timesheets prüft Tockery den Änderungszeitpunkt unmittelbar vor dem Löschen. Zwischen beiden Aufrufen kann ERPNext den Entwurf ändern, da der Standard-DELETE keinen bedingten Löschaufruf anbietet. [Frappe REST-API](https://docs.frappe.io/framework/user/en/api/rest)
+Bei einer unterbrochenen Anlage sucht Tockery beim nächsten Sync nach einer eigenen Zeitzeile mit gleichem Beginn, Ende, Projekt und gleicher Tätigkeit. Falls der Serverstand unklar bleibt, zeigt Tockery den lokalen Eintrag als **Unklar**. Beim Bearbeiten prüft ERPNext zusätzlich den Änderungszeitpunkt. Für das Löschen eines ganzen Timesheets prüft Tockery den Änderungszeitpunkt unmittelbar vor dem Löschen. Zwischen beiden Aufrufen kann ERPNext den Entwurf ändern, da der Standard-DELETE keinen bedingten Löschaufruf anbietet. [Frappe REST-API](https://docs.frappe.io/framework/user/en/api/rest)
 
 ## Prüfung
 
@@ -65,14 +65,27 @@ Ausgewertet wird der PR-Titel, der beim Merge zur Commit-Nachricht wird.
 
 Der Workflow hebt die Version in allen Projektdateien an, ergänzt `CHANGELOG.md`, legt das GitHub-Release an und hängt den unsignierten Windows-Installer sowie die signierte Android-APK (arm64) an. Versionen nicht von Hand ändern. Scheitert der Job **Merge main into develop** an einem Konflikt, etwa nach einem Hotfix auf `main`, muss `main` von Hand nach `develop` gemergt werden.
 
+## Monats-Timesheets
+
+Tockery kommt mit den Standardfeldern von ERPNext aus. Custom Fields und Server Scripts sind nicht nötig. Der Monatsentwurf trägt im Feld `note` eine Kennung wie `TockeryMonth:2026-12|PROJ-0001`. Bleibt sie stehen, darf das Feld weiteren Text enthalten. Es gilt:
+
+- Der Monat richtet sich nach dem Beginn des Eintrags in der ERPNext-Zeitzone.
+- Einträge ohne Projekt kommen in ein eigenes Monats-Timesheet.
+- Nach dem Einreichen kommen Nachträge in ein Ergänzungs-Timesheet.
+- Bei geändertem Projekt oder Monat zieht die Zeitzeile um. Tockery entfernt sie zuerst im alten Timesheet und behält die Daten lokal, bis die neue Zeile bestätigt ist.
+- Bestehende Einzel-Timesheets bleiben unverändert.
+- Legen zwei Geräte gleichzeitig den ersten Eintrag eines Monats an, können zwei Entwürfe entstehen. Danach nutzen alle Geräte denselben weiter.
+- Die Überlappungsprüfung für Mitarbeiter in ERPNext sollte aktiv bleiben. Sie macht Zeitzeilen eindeutig und verhindert doppelte Übertragungen.
+- Ein beendeter gemeinsamer Timer zieht beim nächsten Sync in das Monats-Timesheet um. Fehlt die Löschberechtigung für Timesheets, bleibt er in seinem eigenen.
+
 ## Gemeinsamer ERPNext-Timer
 
 Tockery kann einen laufenden Timer als offene Timesheet-Zeile speichern. Andere angemeldete Geräte lesen den gleichen Entwurf beim Öffnen, bei Rückkehr zur App und etwa alle 15 Sekunden. Du kannst dieselbe Zeile in Tockery oder im ERPNext-Formular über **Resume Timer → Complete** beenden. Voraussetzung ist eine Online-Verbindung beim Starten und Stoppen.
 
-Einmalig auf der ERPNext-Instanz einrichten und zuerst auf einer Testinstanz prüfen:
+Auf den Geräten unter **Einstellungen → Laufenden Timer auf anderen Geräten anzeigen** aktivieren. Bereits laufende lokale Timer werden zuerst lokal abgeschlossen. In ERPNext ist keine Einrichtung nötig.
 
-1. In **Customize Form → Timesheet** ein verborgenes und schreibgeschütztes **Data**-Feld mit Feldname `custom_tockery_running_user` anlegen. **Unique** aktivieren und keinen Standardwert setzen. Der eindeutige Datenbankindex verhindert zwei Tockery-Timer für denselben Benutzer.
-2. Den [Server Script](integrations/erpnext/timesheet_before_save.py) als **DocType Event** für **Timesheet → Before Save** hinterlegen. Er belegt das Feld beim Start und gibt es frei, sobald ERPNext die Zeile abschließt. Auf Instanzen mit deaktivierten Server Scripts muss die Administration die Regel als entsprechenden Frappe-Hook installieren. [Frappe Server Script](https://docs.frappe.io/framework/user/en/desk/scripting/server-script)
-3. Auf den Geräten unter **Einstellungen → Laufenden Timer auf anderen Geräten anzeigen** aktivieren. Bereits laufende lokale Timer werden zuerst lokal abgeschlossen.
+Starten zwei Geräte fast gleichzeitig, behält Tockery beim nächsten Abgleich den früheren Timer und verwirft den anderen. Liegen die Starts mehr als zwei Minuten auseinander, verwirft Tockery nichts und bittet um Klärung in ERPNext.
 
-Die Sperre gilt für Tockery-Timesheets. Unabhängig in ERPNext begonnene Timer werden weiterhin nach den Regeln eurer ERPNext-Instanz verwaltet.
+Das Feld `custom_tockery_running_user` und der Server Script aus früheren Versionen werden nicht mehr gebraucht und können entfernt werden, sobald alle Geräte aktualisiert sind.
+
+Unabhängig in ERPNext begonnene Timer werden weiterhin nach den Regeln eurer ERPNext-Instanz verwaltet.

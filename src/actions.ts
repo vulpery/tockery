@@ -100,7 +100,7 @@ export function saveEntry(fields: Fields, times: Times, id?: string) {
   return store.update(s => {
     const previous = id ? findEditable(s, id) : undefined;
     const base = newEntry(s, fields, times);
-    const entry: Entry = previous ? { ...base, id: previous.id, scope: previous.scope, remote: previous.remote } : base;
+    const entry: Entry = previous ? { ...base, id: previous.id, scope: previous.scope, remote: previous.remote, moving: previous.moving } : base;
     validateEntry(entry, entriesOf(s), id);
     if (s.timer && entry.end > s.timer.start) throw new Error('Dieser Zeitraum überschneidet sich mit dem laufenden Timer.');
     return { ...s, entries: previous ? s.entries.map(e => e.id === id ? entry : e) : [...s.entries, entry], recentProjects: recent(s, entry.project) };

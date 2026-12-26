@@ -7,11 +7,13 @@ const connectionSchema = z.union([
 const profileSchema = z.object({ user: z.string(), employee: z.string(), name: z.string(), company: z.string() });
 const projectSchema = z.object({ id: z.string(), name: z.string(), customer: z.string().default('') });
 const fieldsSchema = z.object({ project: z.string(), activity: z.string(), description: z.string(), task: z.string().optional() });
-const remoteSchema = z.object({ name: z.string(), row: z.string(), modified: z.string(), docstatus: z.number(), owner: z.string(), workflow: z.string().optional() });
+const remoteSchema = z.object({ name: z.string(), row: z.string(), modified: z.string(), docstatus: z.number(), owner: z.string(), workflow: z.string().optional(), base: z.string().optional() });
 export const entrySchema = fieldsSchema.extend({
   id: z.string(), scope: z.string(), start: z.number().finite(), end: z.number().finite(),
   status: z.enum(['local', 'pending', 'synced', 'uncertain', 'conflict', 'deleting']),
   remote: remoteSchema.optional(), error: z.string().optional(),
+  /** Leaving its current timesheet for the matching monthly one. */
+  moving: z.boolean().optional(),
 });
 export const stateSchema = z.object({
   version: z.literal(1), browserClients: z.record(z.string(), z.string()).default({}), connection: connectionSchema.nullable(), profile: profileSchema.nullable(),

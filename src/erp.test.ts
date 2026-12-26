@@ -24,12 +24,12 @@ describe('ERPNext sync', () => {
       expect(payload.filters).toContainEqual(['project', '=', 'PRJ-01']);
       return [{ name: 'TASK-1', subject: 'Angebot erstellen' }] as T;
     }
-    if (path.endsWith('get_list')) return (doc ? [{ name: doc.name }] : []) as T;
+    if (path.endsWith('get_list')) return (doc ? [{ name: doc.name, note: doc.note }] : []) as T;
     if (path.endsWith('client.get') && doc) return structuredClone(doc) as T;
     if (path === 'api/resource/Timesheet' && method === 'POST') {
       creates++;
       if (rejectCreate) throw new Error('ERPNext HTTP 417 (OverlapError): Überschneidung');
-      expect(payload.note).toBe('Tockery:test-id');
+      expect(payload.note).toBe('TockeryMonth:2026-12|PRJ-01');
       const rows = payload.time_logs as Timesheet['time_logs'];
       expect(rows[0]).not.toHaveProperty('is_billable');
       expect(rows[0]).not.toHaveProperty('billing_rate');
@@ -93,6 +93,7 @@ describe('ERPNext sync', () => {
   it('preserves local edits and avoids overwriting a changed ERPNext draft', async () => {
     await syncWorkspace(api);
     doc!.modified = 'v2';
+    doc!.time_logs[0].description = 'In ERPNext geändert';
     mock.state.entries[0] = { ...mock.state.entries[0], status: 'pending', description: 'Lokale Änderung' };
     await syncWorkspace(api);
     expect(updates).toBe(0);

@@ -12,7 +12,6 @@ vi.mock('./store', () => ({
 }));
 
 const fields = { project: 'PROJ-01', activity: 'Entwicklung', task: 'TASK-01', description: 'Planung' };
-const lock = 'custom_tockery_running_user';
 let document: Timesheet | undefined;
 let creates: number;
 let stops: number;
@@ -23,17 +22,15 @@ const api: Transport = async <T>(_connection: unknown, method: string, path: str
   const payload = data as Record<string, unknown>;
   if (path.endsWith('get_logged_user')) return 'anna@example.test' as T;
   if (path.endsWith('client.get_list')) {
-    const filters = payload.filters as unknown[][];
-    if (filters.some(f => f[0] === lock) && !document?.[lock]) return [] as T;
     return (document ? [{ name: document.name }] : []) as T;
   }
   if (path.endsWith('client.get') && document) return structuredClone(document) as T;
   if (path === 'api/resource/Timesheet' && method === 'POST') {
     creates++;
-    expect(payload[lock]).toBe('anna@example.test');
+    expect(Object.keys(payload).filter(key => key.startsWith('custom_'))).toEqual([]);
     document = {
       name: 'TS-1', employee: 'EMP-01', owner: 'anna@example.test', docstatus: 0, modified: 'v1',
-      note: payload.note as string, [lock]: payload[lock], time_logs: (payload.time_logs as Timesheet['time_logs'])
+      note: payload.note as string, time_logs: (payload.time_logs as Timesheet['time_logs'])
         .map(row => ({ ...row, name: 'row-1' })),
     };
     if (lostOrConcurrentStart) throw new Error('ERPNext HTTP 409: Sperre belegt');
