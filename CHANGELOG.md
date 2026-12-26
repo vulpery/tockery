@@ -1,5 +1,11 @@
 # Changelog
 
+## [1.1.0-beta.2](https://github.com/vulpery/tockery/compare/v1.1.0-beta.1...v1.1.0-beta.2) (2026-12-26)
+
+### Features
+
+* [#28](https://github.com/vulpery/tockery/issues/28) Small Tracker Overhaul ([#29](https://github.com/vulpery/tockery/issues/29)) ([b875b0e](https://github.com/vulpery/tockery/commit/b875b0e96144f7d4b45221c5615c1b376c5cf884))
+
 ## [1.1.0-beta.1](https://github.com/vulpery/tockery/compare/v1.0.0...v1.1.0-beta.1) (2026-12-25)
 
 ### Features
