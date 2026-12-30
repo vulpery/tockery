@@ -1,0 +1,140 @@
+use serde::Deserialize;
+use tauri::{
+    AppHandle, Emitter, Manager, Wry,
+    image::Image,
+    menu::{Menu, MenuItem, PredefinedMenuItem},
+    tray::TrayIconBuilder,
+};
+
+const TRAY: &str = "tockery";
+
+#[derive(Default, Deserialize)]
+pub struct TrayMenu {
+    running: Option<String>,
+    recent: Vec<String>,
+}
+
+pub fn show_main(app: &AppHandle) {
+    if let Some(window) = app.get_webview_window("main") {
+        let _ = window.unminimize();
+        let _ = window.show();
+        let _ = window.set_focus();
+    }
+}
+
+/// A single ampersand would become a keyboard mnemonic.
+fn label(text: &str) -> String {
+    text.replace('&', "&&")
+}
+
+fn build_menu(app: &AppHandle, model: &TrayMenu) -> tauri::Result<Menu<Wry>> {
+    let item = |id: &str, text: &str, enabled| MenuItem::with_id(app, id, text, enabled, None::<&str>);
+    let menu = Menu::new(app)?;
+    if let Some(running) = &model.running {
+        menu.append(&item("running", &label(running), false)?)?;
+    }
+    let toggle = if model.running.is_some() { "Timer stoppen" } else { "Timer starten" };
+    menu.append(&item("timer", toggle, true)?)?;
+    if !model.recent.is_empty() {
+        menu.append(&PredefinedMenuItem::separator(app)?)?;
+        let title = if model.running.is_some() { "Wechseln zu" } else { "Zuletzt" };
+        menu.append(&item("recent", title, false)?)?;
+        for (index, text) in model.recent.iter().enumerate() {
+            menu.append(&item(&format!("recent:{index}"), &label(text), true)?)?;
+        }
+    }
+    menu.append(&PredefinedMenuItem::separator(app)?)?;
+    menu.append(&item("show", "Tockery öffnen", true)?)?;
+    menu.append(&item("quit", "Tockery beenden", true)?)?;
+    Ok(menu)
+}
+
+fn tray_icon(running: bool) -> Image<'static> {
+    #[cfg(target_os = "macos")]
+    let icon = tauri::include_image!("icons/tray/tockery-tray-black-32.png");
+    #[cfg(not(target_os = "macos"))]
+    let icon = tauri::include_image!("icons/tray/tockery-tray-white-32.png");
+    if running { with_dot(&icon) } else { icon }
+}
+
+/// Marks a running timer with an orange dot in the lower right corner.
+fn with_dot(icon: &Image<'_>) -> Image<'static> {
+    let (width, height) = (icon.width(), icon.height());
+    let mut rgba = icon.rgba().to_vec();
+    let radius = width as f32 * 0.22;
+    let (cx, cy) = (width as f32 - radius - 0.5, height as f32 - radius - 0.5);
+    for (index, pixel) in rgba.chunks_exact_mut(4).enumerate() {
+        let (x, y) = (index as u32 % width, index as u32 / width);
+        let distance = (x as f32 - cx).hypot(y as f32 - cy);
+        if distance <= radius {
+            pixel.copy_from_slice(&[0xf4, 0x9b, 0x54, 0xff]);
+        } else if distance <= radius + 2.0 {
+            pixel[3] = 0;
+        }
+    }
+    Image::new_owned(rgba, width, height)
+}
+
+#[tauri::command]
+pub fn update_tray(app: AppHandle, model: TrayMenu) -> Result<(), String> {
+    let Some(tray) = app.tray_by_id(TRAY) else { return Ok(()) };
+    let menu = build_menu(&app, &model).map_err(|e| e.to_string())?;
+    tray.set_menu(Some(menu)).map_err(|e| e.to_string())?;
+    tray.set_icon_templated(Some(tray_icon(model.running.is_some())))
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn tray_tooltip(app: AppHandle, text: String) -> Result<(), String> {
+    match app.tray_by_id(TRAY) {
+        Some(tray) => tray.set_tooltip(Some(text)).map_err(|e| e.to_string()),
+        None => Ok(()),
+    }
+}
+
+pub fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
+    let menu = build_menu(app.handle(), &TrayMenu::default())?;
+    let tray = TrayIconBuilder::with_id(TRAY)
+        .tooltip("Tockery")
+        .icon_templated(tray_icon(false))
+        .menu(&menu)
+        .on_menu_event(|app, event| match event.id.as_ref() {
+            "quit" => app.exit(0),
+            "timer" => {
+                let _ = app.emit_to("main", "toggle-timer", ());
+            }
+            "show" => show_main(app),
+            id => {
+                if let Some(index) = id.strip_prefix("recent:").and_then(|i| i.parse::<usize>().ok()) {
+                    let _ = app.emit_to("main", "start-recent", index);
+                }
+            }
+        });
+    // Without a tray, keep normal close behavior so the app stays accessible.
+    if tray.build(app).is_ok()
+        && let Some(window) = app.get_webview_window("main")
+    {
+        let handle = window.clone();
+        window.on_window_event(move |event| {
+            if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                api.prevent_close();
+                let _ = handle.hide();
+            }
+        });
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn marks_the_running_timer_in_the_icon() {
+        let (idle, running) = (tray_icon(false), tray_icon(true));
+        assert_eq!((idle.width(), idle.height()), (running.width(), running.height()));
+        let corner = |icon: &Image| icon.rgba()[(24 * icon.width() as usize + 24) * 4..][..4].to_vec();
+        assert_eq!(corner(&running), [0xf4, 0x9b, 0x54, 0xff]);
+        assert_ne!(corner(&idle), corner(&running));
+    }
+}

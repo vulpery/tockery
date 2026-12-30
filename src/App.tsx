@@ -10,9 +10,10 @@ import './App.css';
 import { ConfirmDialog, EntryDialog, type ConfirmRequest, type FormRequest } from './components/Dialogs';
 import { pendingCount } from './erp';
 import { duration, scopeOf, sharedTimerEnabled, type AppState, type Fields } from './model';
-import { native, store } from './store';
+import { desktop, native, store } from './store';
 import { refreshSharedTimer } from './sharedTimer';
 import { showTimerNotice, timerNotice } from './timerNotification';
+import { trayModel, trayTooltip, updateTray, updateTrayTooltip } from './tray';
 import { Reports } from './views/Reports';
 import { Settings } from './views/Settings';
 import { Timesheet } from './views/Timesheet';
@@ -44,6 +45,7 @@ export default function App() {
   const shared = sharedTimerEnabled(state);
   const scope = scopeOf(state);
   const [timerError, setTimerError] = useState('');
+  const trayTasks = useRef<Fields[]>([]);
 
   useEffect(() => { store.load().then(() => setLoaded(true), e => setFatal(errorText(e))); }, []);
 
@@ -79,8 +81,11 @@ export default function App() {
     const interval = setInterval(() => void sync(), 5 * 60000);
     const online = () => void sync();
     window.addEventListener('online', online);
-    const unlisten = native ? listen('toggle-timer', () => void track(undefined, true)) : undefined;
-    return () => { clearInterval(interval); window.removeEventListener('online', online); void unlisten?.then(stop => stop()); };
+    const listeners = desktop ? [
+      listen('toggle-timer', () => void track(undefined, true)),
+      listen<number>('start-recent', ({ payload }) => { const task = trayTasks.current[payload]; if (task) void track(task, true); }),
+    ] : [];
+    return () => { clearInterval(interval); window.removeEventListener('online', online); for (const listener of listeners) void listener.then(stop => stop()); };
   }, [loaded, sync, track]);
   useEffect(() => {
     if (!loaded || !shared) { setTimerError(''); return; }
@@ -106,6 +111,11 @@ export default function App() {
   }, [loaded, shared, scope]);
   const notice = loaded && native ? JSON.stringify(timerNotice(state)) : '';
   useEffect(() => { if (notice) showTimerNotice(JSON.parse(notice)); }, [notice]);
+  const tray = loaded && desktop ? trayModel(state) : null;
+  const trayKey = JSON.stringify(tray);
+  useEffect(() => { if (tray) { trayTasks.current = tray.tasks; updateTray(tray.running, tray.recent); } }, [trayKey]);
+  const tooltip = tray && trayTooltip(state, now);
+  useEffect(() => { if (tooltip) updateTrayTooltip(tooltip); }, [tooltip]);
   useEffect(() => { document.documentElement.dataset.theme = state.theme; }, [state.theme]);
 
   if (fatal) return <main className="fatal"><h1>Daten konnten nicht geladen werden</h1><p>{fatal}</p></main>;
