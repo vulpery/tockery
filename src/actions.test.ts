@@ -153,3 +153,7 @@ test('stopping and starting within one second does not overlap', async () => {
   await stopTimer();
   expect(store.get().entries).toHaveLength(3);
 });
+test('taking over an earlier activity keeps its task', async () => {
+  await setFields({ project: 'P2', activity: 'Dev', description: 'Alt', task: 'TASK-2' });
+  expect(store.get().draft.task).toBe('TASK-2');
+});

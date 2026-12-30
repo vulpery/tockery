@@ -41,7 +41,7 @@ export function setFields(patch: Partial<Fields>) {
     if (s.timer?.shared) return s;
     const current = s.timer ?? s.draft;
     const updated = { ...current, ...patch };
-    if (patch.project !== undefined && patch.project !== current.project) updated.task = undefined;
+    if (patch.project !== undefined && patch.project !== current.project && !('task' in patch)) updated.task = undefined;
     return s.timer ? { ...s, timer: { ...s.timer, ...updated } } : { ...s, draft: updated };
   });
 }

@@ -1,4 +1,3 @@
-import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { Play, Square } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
@@ -6,9 +5,10 @@ import { discardTimer, setFields, setTimerDuration, toggleProjectFavorite } from
 import type { ViewProps } from '../App';
 import { DayBand } from '../components/DayBand';
 import { DurationInput } from '../components/DurationInput';
+import { SuggestField } from '../components/SuggestField';
 import { TaskPicker } from '../components/TaskPicker';
 import { ActivitySelect, ProjectPicker } from '../components/ProjectPicker';
-import { dateInput, dayKey, duration, entriesOf } from '../model';
+import { dateInput, dayKey, duration, entriesOf, type AppState, type Fields } from '../model';
 import { Entries } from './Entries';
 
 export function useNow(active: boolean) {
@@ -18,14 +18,14 @@ export function useNow(active: boolean) {
 }
 
 /** Keeps typing local and writes to disk only after a short pause or on blur. */
-function Description({ value, onCommit, onEnter }: { value: string; onCommit: (text: string) => void; onEnter: () => void }) {
+function Description({ state, value, onCommit, onPick, onEnter }: { state: AppState; value: string; onPick: (fields: Fields) => void; onCommit: (text: string) => void; onEnter: () => void }) {
   const [text, setText] = useState(value);
   const committed = useRef(value);
   useEffect(() => { if (value !== committed.current) { committed.current = value; setText(value); } }, [value]);
   const commit = () => { if (text !== committed.current) { committed.current = text; onCommit(text); } };
   useEffect(() => { const id = setTimeout(commit, 400); return () => clearTimeout(id); }, [text]);
-  return <Input className="h-12 rounded-none border-0 border-b bg-transparent px-0 text-xl font-semibold shadow-none focus-visible:ring-0 md:text-xl" aria-label="Beschreibung" placeholder="Woran arbeitest du?" value={text} onChange={e => setText(e.target.value)} onBlur={commit}
-    onKeyDown={e => { if (e.key === 'Enter') { commit(); onEnter(); } }} />;
+  return <SuggestField state={state} className="h-12 rounded-none border-0 border-b bg-transparent px-0 text-xl font-semibold shadow-none focus-visible:ring-0 md:text-xl" aria-label="Beschreibung" placeholder="Woran arbeitest du?" value={text} onChange={setText} onBlur={commit}
+    onPick={fields => { committed.current = fields.description; setText(fields.description); onPick(fields); }} onEnter={() => { commit(); onEnter(); }} />;
 }
 
 export function Tracker(props: ViewProps & { toggle: () => void }) {
@@ -42,7 +42,7 @@ export function Tracker(props: ViewProps & { toggle: () => void }) {
         {timer?.shared ? <div className="min-w-0">
           <p className="text-sm text-accent-foreground">Gemeinsamer ERPNext-Timer</p>
           <p className="text-xl font-semibold wrap-anywhere">{fields.description || project}</p>
-        </div> : <Description value={fields.description} onCommit={description => run(() => setFields({ description }))} onEnter={() => { if (!timer) toggle(); }} />}
+        </div> : <Description state={state} value={fields.description} onPick={picked => run(() => setFields(picked))} onCommit={description => run(() => setFields({ description }))} onEnter={() => { if (!timer) toggle(); }} />}
         <output aria-label="Laufzeit">{timer && !timer.shared ? <DurationInput value={now - timer.start} seconds run={run} onCommit={setTimerDuration} /> : duration(timer ? now - timer.start : 0, true)}</output>
         <Button variant={timer ? 'destructive' : 'default'} className="go h-12 px-5 text-base" onClick={toggle}>{timer ? <><Square size={16} fill="currentColor" />Stoppen</> : <><Play size={16} fill="currentColor" />Starten</>}</Button>
       </div>

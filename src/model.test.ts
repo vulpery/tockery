@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { dayGaps, type AppState, type Entry } from './model';
+import { dayGaps, initialState, recentTasks, type AppState, type Entry } from './model';
 
 const at = (hour: number, minute = 0) => new Date(2026, 11, 22, hour, minute).getTime();
 const entry = (start: number, end: number, docstatus = 0) => ({ start, end, remote: { docstatus } }) as Entry;
@@ -14,4 +14,12 @@ test('finds gaps between entries and up to now or the running timer', () => {
 test('reports no gap without entries or behind an entry that covers others', () => {
   expect(gaps([], at(16))).toEqual([]);
   expect(gaps([entry(at(9), at(15)), entry(at(10), at(11))], at(15))).toEqual([]);
+});
+
+test('offers earlier activities once, latest first and only while they are available', () => {
+  const task = (start: number, description: string, project = 'P1', extra = {}) => ({ scope: 'local', project, activity: 'Dev', description, start, end: start + 1, status: 'local', ...extra });
+  const state = { ...initialState(), projects: [{ id: 'P1', name: 'Webseite', customer: 'Kunde' }], activities: ['Dev'], entries: [task(1, 'Suche'), task(2, 'Daily'), task(3, 'Suche'), task(4, 'Alt', 'P9'), task(5, '')] } as AppState;
+  expect(recentTasks(state).map(t => t.description)).toEqual(['Suche', 'Daily']);
+  expect(recentTasks(state, 'dai').map(t => t.description)).toEqual(['Daily']);
+  expect(recentTasks(state, 'kunde', 1)).toHaveLength(1);
 });

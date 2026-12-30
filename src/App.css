@@ -113,6 +113,10 @@ output { color: var(--muted); font-size: clamp(34px, 4vw, 46px); font-weight: 65
 .band-track .band-gap { position: absolute; inset-block: 0; min-width: 0; padding: 0; border: 0; border-radius: 3px; background: transparent; cursor: pointer; }
 .band-track .band-gap:hover { background: repeating-linear-gradient(-45deg, #f49b5466 0 4px, transparent 4px 8px); }
 .gaps { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-variant-numeric: tabular-nums; }
+.suggest { position: relative; min-width: 0; }
+.suggest ul { position: absolute; z-index: 30; inset: calc(100% + 4px) 0 auto; max-height: 290px; overflow-y: auto; margin: 0; padding: 4px; list-style: none; color: var(--text); background: var(--surface); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 10px 30px #080f1c55; }
+.suggest li { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 6px 10px; border-radius: 7px; cursor: pointer; }
+.suggest li:hover, .suggest li[aria-selected="true"] { background: var(--soft); }
 .go, .primary { color: var(--logo-navy); border: 0; background: var(--primary); }
 .go { padding: 10px 14px; min-height: 42px; }
 .timer.on .go, .danger { color: #fff; background: var(--danger-fill); }
