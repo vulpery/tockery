@@ -1,7 +1,7 @@
 use serde::Deserialize;
 use std::sync::Mutex;
 use tauri::{
-    AppHandle, Emitter, Manager, Wry,
+    AppHandle, Emitter, Manager, PhysicalPosition, WebviewUrl, WebviewWindow, WebviewWindowBuilder, Wry,
     image::Image,
     menu::{Menu, MenuItem, PredefinedMenuItem},
     tray::TrayIconBuilder,
@@ -10,6 +10,7 @@ use tauri_plugin_autostart::ManagerExt;
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, ShortcutState};
 
 const TRAY: &str = "tockery";
+const MINI: &str = "mini";
 /// Passed at login, so the app starts in the tray.
 pub const HIDDEN: &str = "--hidden";
 
@@ -17,6 +18,7 @@ pub const HIDDEN: &str = "--hidden";
 pub struct TrayMenu {
     running: Option<String>,
     recent: Vec<String>,
+    mini: bool,
 }
 
 pub fn show_main(app: &AppHandle) {
@@ -50,6 +52,8 @@ fn build_menu(app: &AppHandle, model: &TrayMenu) -> tauri::Result<Menu<Wry>> {
     }
     menu.append(&PredefinedMenuItem::separator(app)?)?;
     menu.append(&item("show", "Tockery öffnen", true)?)?;
+    let mini = if model.mini { "Mini-Tracker ausblenden" } else { "Mini-Tracker anzeigen" };
+    menu.append(&item("mini", mini, true)?)?;
     menu.append(&item("quit", "Tockery beenden", true)?)?;
     Ok(menu)
 }
@@ -143,6 +147,66 @@ pub fn autostart(app: AppHandle, enabled: Option<bool>) -> Result<bool, String> 
     launcher.is_enabled().map_err(|e| e.to_string())
 }
 
+/// Uses the saved position if it is still on a screen, otherwise the lower right corner.
+fn place_mini(window: &WebviewWindow, saved: Option<(i32, i32)>) -> tauri::Result<()> {
+    let size = window.outer_size()?;
+    let (width, height) = (size.width as i32, size.height as i32);
+    if let Some((x, y)) = saved {
+        let (cx, cy) = (x + width / 2, y + height / 2);
+        let on_screen = window.available_monitors()?.iter().any(|m| {
+            let (origin, area) = (m.position(), m.size());
+            (origin.x..origin.x + area.width as i32).contains(&cx) && (origin.y..origin.y + area.height as i32).contains(&cy)
+        });
+        if on_screen {
+            return window.set_position(PhysicalPosition::new(x, y));
+        }
+    }
+    if let Some(monitor) = window.primary_monitor()? {
+        let area = monitor.work_area();
+        let margin = (16.0 * monitor.scale_factor()) as i32;
+        window.set_position(PhysicalPosition::new(
+            area.position.x + area.size.width as i32 - width - margin,
+            area.position.y + area.size.height as i32 - height - margin,
+        ))?;
+    }
+    Ok(())
+}
+
+/// Async, because creating a window in a synchronous command can deadlock on Windows.
+#[tauri::command]
+pub async fn show_mini(app: AppHandle, visible: bool, position: Option<(i32, i32)>) -> Result<(), String> {
+    let open = || -> tauri::Result<()> {
+        if let Some(window) = app.get_webview_window(MINI) {
+            return if visible { window.show() } else { window.hide() };
+        }
+        if !visible {
+            return Ok(());
+        }
+        let window = WebviewWindowBuilder::new(&app, MINI, WebviewUrl::App("index.html".into()))
+            .title("Tockery Mini-Tracker")
+            .inner_size(360.0, 72.0)
+            .resizable(false)
+            .maximizable(false)
+            .minimizable(false)
+            .decorations(false)
+            .always_on_top(true)
+            .skip_taskbar(true)
+            .focused(false)
+            .visible(false)
+            .build()?;
+        let handle = app.clone();
+        window.on_window_event(move |event| {
+            if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                api.prevent_close();
+                let _ = handle.emit_to("main", "mini-window", ());
+            }
+        });
+        place_mini(&window, position)?;
+        window.show()
+    };
+    open().map_err(|e| format!("Der Mini-Tracker konnte nicht geöffnet werden: {e}"))
+}
+
 pub fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     app.manage(ActiveShortcut::default());
     let menu = build_menu(app.handle(), &TrayMenu::default())?;
@@ -156,6 +220,9 @@ pub fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
                 let _ = app.emit_to("main", "toggle-timer", ());
             }
             "show" => show_main(app),
+            "mini" => {
+                let _ = app.emit_to("main", "mini-window", ());
+            }
             id => {
                 if let Some(index) = id.strip_prefix("recent:").and_then(|i| i.parse::<usize>().ok()) {
                     let _ = app.emit_to("main", "start-recent", index);
@@ -167,15 +234,16 @@ pub fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     if !has_tray || !std::env::args().any(|arg| arg == HIDDEN) {
         show_main(app.handle());
     }
-    if has_tray
-        && let Some(window) = app.get_webview_window("main")
-    {
+    if let Some(window) = app.get_webview_window("main") {
         let handle = window.clone();
-        window.on_window_event(move |event| {
-            if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+        window.on_window_event(move |event| match event {
+            tauri::WindowEvent::CloseRequested { api, .. } if has_tray => {
                 api.prevent_close();
                 let _ = handle.hide();
             }
+            // The mini tracker alone must not keep the app running.
+            tauri::WindowEvent::Destroyed => handle.app_handle().exit(0),
+            _ => (),
         });
     }
     Ok(())

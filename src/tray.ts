@@ -18,5 +18,5 @@ export function trayTooltip(s: AppState, now: number): string {
 }
 
 const send = (command: string, args: Record<string, unknown>) => void invoke(command, args).catch(error => console.warn('Tray:', error));
-export const updateTray = (running: string | null, recent: string[]) => send('update_tray', { model: { running, recent } });
+export const updateTray = (running: string | null, recent: string[], mini: boolean) => send('update_tray', { model: { running, recent, mini } });
 export const updateTrayTooltip = (text: string) => send('tray_tooltip', { text });
