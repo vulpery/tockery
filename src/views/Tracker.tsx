@@ -29,7 +29,7 @@ function Description({ value, onCommit, onEnter }: { value: string; onCommit: (t
 }
 
 export function Tracker(props: ViewProps & { toggle: () => void }) {
-  const { state, run, confirm, toggle } = props;
+  const { state, run, edit, confirm, toggle } = props;
   const { timer } = state;
   const now = useNow(!!timer);
   const today = dayKey(now);
@@ -56,7 +56,7 @@ export function Tracker(props: ViewProps & { toggle: () => void }) {
       </div>}
       {timer && <p className="since">Läuft seit {dayKey(timer.start) !== today && `${new Date(timer.start).toLocaleDateString('de-DE')}, `}{dateInput(timer.start).slice(11, 16)} Uhr
         {!timer.shared && <Button variant="ghost" size="sm" className="ml-1 text-accent-foreground" onClick={() => confirm({ title: 'Timer verwerfen?', text: 'Die laufende Zeit wird nicht gespeichert.', action: 'Verwerfen', run: () => run(discardTimer) })}>Verwerfen</Button>}</p>}
-      <DayBand entries={entriesOf(state)} timer={timer} day={today} now={now} />
+      <DayBand entries={entriesOf(state)} timer={timer} day={today} now={now} onFill={times => edit({ kind: 'new', day: today, times })} />
     </section>
     <Entries {...props} now={now} />
   </>;

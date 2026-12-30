@@ -78,6 +78,20 @@ export function inRange(entry: Pick<Entry, 'start' | 'end'>, start: number, end:
 export function totalFor(entries: Entry[], key: string): number {
   const [start, end] = dayBounds(key); return entries.reduce((sum, e) => sum + (e.remote?.docstatus === 2 ? 0 : inRange(e, start, end)), 0);
 }
+const MIN_GAP = 5 * 60000;
+/** Untracked time between the first entry of a day and now, or the start of the running timer. */
+export function dayGaps(entries: Entry[], timer: AppState['timer'], day: string, now: number): { start: number; end: number }[] {
+  const [from, to] = dayBounds(day);
+  const limit = Math.min(now, timer?.start ?? now, to);
+  const busy = entries.filter(e => e.remote?.docstatus !== 2 && inRange(e, from, to) > 0).sort((a, b) => a.start - b.start);
+  const gaps: { start: number; end: number }[] = [];
+  let free = busy[0]?.start ?? limit;
+  for (const { start, end } of [...busy, { start: limit, end: limit }]) {
+    if (start - free >= MIN_GAP) gaps.push({ start: free, end: Math.floor(start / 1000) * 1000 });
+    free = Math.max(free, end);
+  }
+  return gaps;
+}
 export function weekDays(anchor: string): string[] {
   const day = new Date(`${anchor}T12:00:00`); day.setDate(day.getDate() - (day.getDay() + 6) % 7);
   return Array.from({ length: 7 }, (_, i) => { const d = new Date(day); d.setDate(day.getDate() + i); return dayKey(d); });

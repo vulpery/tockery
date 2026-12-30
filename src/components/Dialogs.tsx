@@ -19,7 +19,7 @@ function Modal({ title, onClose, children }: { title: string; onClose: () => voi
   </Dialog>;
 }
 
-export type FormRequest = { kind: 'new'; day: string } | { kind: 'edit'; entry: Entry } | { kind: 'timer'; fields: Fields; times: Times; reason: string; next?: Fields };
+export type FormRequest = { kind: 'new'; day: string; times?: Times } | { kind: 'edit'; entry: Entry } | { kind: 'timer'; fields: Fields; times: Times; reason: string; next?: Fields };
 
 const clock = (ms: number) => dateInput(ms).slice(11, 16);
 /** Combine the inputs; untouched values keep their seconds, an earlier end means the next day. */
@@ -36,7 +36,7 @@ export function resolveTimes(date: string, from: string, to: string, original?: 
 }
 
 export function EntryDialog({ state, request, onClose, onSaved }: { state: AppState; request: FormRequest; onClose: () => void; onSaved: () => void }) {
-  const original = request.kind === 'edit' ? request.entry : request.kind === 'timer' ? request.times : undefined;
+  const original = request.kind === 'edit' ? request.entry : request.times;
   const source = request.kind === 'edit' ? request.entry : request.kind === 'timer' ? request.fields : { ...state.draft, description: '' };
   const [fields, setFields] = useState<Fields>({ project: source.project, activity: source.activity, description: source.description, task: source.task });
   const [date, setDate] = useState(original ? dayKey(original.start) : request.kind === 'new' ? request.day : '');

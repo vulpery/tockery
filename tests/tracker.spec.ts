@@ -49,7 +49,7 @@ test('persists a running timer and supports editing, resuming and deleting entri
 test('rejects overlapping manual entries and reports valid entries', async ({ page }) => {
   await page.clock.setFixedTime(new Date(2026, 11, 22, 16, 0));
   await open(page);
-  await page.getByRole('button', { name: 'Nachtragen' }).click();
+  await page.getByRole('button', { name: 'Nachtragen', exact: true }).click();
   const dialog = page.getByRole('dialog');
   await dialog.getByRole('combobox', { name: 'Projekt', exact: true }).click();
   await page.getByLabel('Projekt suchen').fill('Intern');
@@ -58,7 +58,7 @@ test('rejects overlapping manual entries and reports valid entries', async ({ pa
   await dialog.getByLabel('Bis', { exact: true }).fill('14:30');
   await dialog.getByRole('button', { name: 'Speichern' }).click();
   await expect(page.locator('.entries > li')).toContainText('01:30');
-  await page.getByRole('button', { name: 'Nachtragen' }).click();
+  await page.getByRole('button', { name: 'Nachtragen', exact: true }).click();
   await dialog.getByRole('combobox', { name: 'Projekt', exact: true }).click();
   await page.getByLabel('Projekt suchen').fill('Intern');
   await page.getByRole('option', { name: /Internes/ }).click();
@@ -76,7 +76,7 @@ test('lists and searches entries of all days below the timer', async ({ page }) 
   await page.clock.setFixedTime(new Date(2026, 11, 22, 16, 0));
   await open(page);
   const add = async (text: string) => {
-    await page.getByRole('button', { name: 'Nachtragen' }).click();
+    await page.getByRole('button', { name: 'Nachtragen', exact: true }).click();
     const dialog = page.getByRole('dialog');
     await dialog.getByRole('combobox', { name: 'Projekt', exact: true }).click();
     await page.getByRole('option', { name: /Tockery/ }).click();
@@ -133,7 +133,7 @@ test('pins a project across reloads and puts it first in both pickers', async ({
   await favorite.click();
   await expect(favorite).toHaveAttribute('aria-pressed', 'true');
   await page.reload();
-  await page.getByRole('button', { name: 'Nachtragen' }).click();
+  await page.getByRole('button', { name: 'Nachtragen', exact: true }).click();
   const dialog = page.getByRole('dialog');
   await dialog.getByRole('combobox', { name: 'Projekt', exact: true }).click();
   await expect(page.getByRole('option').first()).toHaveText(/Tockery.*Favorit/);
@@ -169,4 +169,28 @@ test('switches to an earlier entry while the timer runs', async ({ page }) => {
   await expect(page.getByText('Zweites', { exact: true })).toBeVisible();
   await expect(page.getByLabel('Beschreibung')).toHaveValue('Erstes');
   await expect(page.getByRole('button', { name: 'Stoppen' })).toBeVisible();
+});
+
+test('fills a gap from the day band on a phone', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 740 });
+  await page.clock.setFixedTime(new Date(2026, 11, 22, 16, 0));
+  await open(page);
+  const dialog = page.getByRole('dialog');
+  const save = async () => {
+    await dialog.getByRole('combobox', { name: 'Projekt', exact: true }).click();
+    await page.getByRole('option', { name: /Tockery/ }).click();
+    await dialog.getByRole('button', { name: 'Speichern' }).click();
+    await expect(dialog).toHaveCount(0);
+  };
+  await page.getByRole('button', { name: 'Nachtragen', exact: true }).click();
+  await dialog.getByLabel('Von', { exact: true }).fill('13:00');
+  await dialog.getByLabel('Bis', { exact: true }).fill('14:30');
+  await save();
+  await page.getByRole('button', { name: '14:30 bis 16:00 nachtragen' }).click();
+  await expect(dialog.getByLabel('Von', { exact: true })).toHaveValue('14:30');
+  await expect(dialog.getByLabel('Bis', { exact: true })).toHaveValue('16:00');
+  await save();
+  await expect(page.locator('.entries .range').first()).toHaveText('14:30 – 16:00');
+  await expect(page.getByRole('group', { name: 'Lücken nachtragen' })).toHaveCount(0);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(360);
 });
