@@ -6,9 +6,12 @@ use tauri::{
     menu::{Menu, MenuItem, PredefinedMenuItem},
     tray::TrayIconBuilder,
 };
+use tauri_plugin_autostart::ManagerExt;
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, ShortcutState};
 
 const TRAY: &str = "tockery";
+/// Passed at login, so the app starts in the tray.
+pub const HIDDEN: &str = "--hidden";
 
 #[derive(Default, Deserialize)]
 pub struct TrayMenu {
@@ -126,6 +129,20 @@ pub fn set_shortcut(app: AppHandle, shortcut: Option<String>) -> Result<(), Stri
     Ok(())
 }
 
+/// Changes the launch at login if requested and returns the actual state.
+#[tauri::command]
+pub fn autostart(app: AppHandle, enabled: Option<bool>) -> Result<bool, String> {
+    let launcher = app.autolaunch();
+    let current = launcher.is_enabled().map_err(|e| e.to_string())?;
+    match enabled {
+        Some(true) if !current => launcher.enable(),
+        Some(false) if current => launcher.disable(),
+        _ => return Ok(current),
+    }
+    .map_err(|e| format!("Der Autostart konnte nicht geändert werden: {e}"))?;
+    launcher.is_enabled().map_err(|e| e.to_string())
+}
+
 pub fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     app.manage(ActiveShortcut::default());
     let menu = build_menu(app.handle(), &TrayMenu::default())?;
@@ -146,7 +163,11 @@ pub fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
             }
         });
     // Without a tray, keep normal close behavior so the app stays accessible.
-    if tray.build(app).is_ok()
+    let has_tray = tray.build(app).is_ok();
+    if !has_tray || !std::env::args().any(|arg| arg == HIDDEN) {
+        show_main(app.handle());
+    }
+    if has_tray
         && let Some(window) = app.get_webview_window("main")
     {
         let handle = window.clone();

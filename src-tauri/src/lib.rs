@@ -274,6 +274,10 @@ pub fn run() {
             desktop::show_main(app);
         }))
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
+        .plugin(tauri_plugin_autostart::init(
+            tauri_plugin_autostart::MacosLauncher::LaunchAgent,
+            Some(vec![desktop::HIDDEN]),
+        ))
         .setup(desktop::setup);
     #[cfg(mobile)]
     let builder = builder
@@ -305,7 +309,9 @@ pub fn run() {
             #[cfg(desktop)]
             desktop::tray_tooltip,
             #[cfg(desktop)]
-            desktop::set_shortcut
+            desktop::set_shortcut,
+            #[cfg(desktop)]
+            desktop::autostart
         ])
         .run(tauri::generate_context!())
         .expect("Tockery konnte nicht gestartet werden");

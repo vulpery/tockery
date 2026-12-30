@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { invoke } from '@tauri-apps/api/core';
+import { useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Label } from '@/components/ui/label';
@@ -35,8 +36,25 @@ function ShortcutField({ shortcut }: { shortcut: string | null }) {
   </>;
 }
 
+function AutostartField() {
+  // The system owns this setting, so it is read instead of stored.
+  const [enabled, setEnabled] = useState<boolean | null>(null);
+  const [error, setError] = useState('');
+  const apply = (next: boolean | null) => invoke<boolean>('autostart', { enabled: next }).then(value => { setEnabled(!!value); setError(''); }, e => { setEnabled(current => current ?? false); setError(errorText(e)); });
+  useEffect(() => { void apply(null); }, []);
+  return <div className="mb-4">
+    <Label htmlFor="s-autostart" className="flex items-center gap-2">
+      <input id="s-autostart" type="checkbox" className="size-4 accent-primary" checked={enabled ?? false} disabled={enabled === null} onChange={e => void apply(e.target.checked)} />
+      Tockery beim Anmelden starten
+    </Label>
+    <p className="muted">Startet unauffällig im Tray, ohne das Fenster zu öffnen.</p>
+    {error && <p className="problem" role="alert">{error}</p>}
+  </div>;
+}
+
 export function DesktopSettings({ state }: { state: AppState }) {
   return <Card className="mb-4"><CardHeader><CardTitle>Desktop</CardTitle></CardHeader><CardContent>
+    <AutostartField />
     <ShortcutField shortcut={state.shortcut} />
   </CardContent></Card>;
 }
