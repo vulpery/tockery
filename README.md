@@ -38,7 +38,7 @@ Bei einer unterbrochenen Anlage sucht Tockery beim nächsten Sync nach einer eig
 
 ## Desktop-Funktionen
 
-Das Tray-Menü zeigt den laufenden Timer und startet die letzten Tätigkeiten direkt. Unter **Einstellungen → Desktop** lässt sich ein systemweites Tastenkürzel zum Starten und Stoppen festlegen. Dort lässt sich auch der Autostart einschalten, Tockery startet dann im Tray. Unter Linux mit Wayland lassen viele Desktops systemweite Kürzel nicht zu.
+Das Tray-Menü zeigt den laufenden Timer und startet die letzten Tätigkeiten direkt. Der **Mini-Tracker** ist ein kleines Fenster über allen anderen, das sich in der Seitenleiste und im Tray ein- und ausblenden lässt. Unter **Einstellungen → Desktop** lässt sich ein systemweites Tastenkürzel zum Starten und Stoppen festlegen. Dort lässt sich auch der Autostart einschalten, Tockery startet dann im Tray. Unter Linux mit Wayland lassen viele Desktops systemweite Kürzel nicht zu.
 
 ## Prüfung
 

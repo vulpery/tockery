@@ -311,7 +311,9 @@ pub fn run() {
             #[cfg(desktop)]
             desktop::set_shortcut,
             #[cfg(desktop)]
-            desktop::autostart
+            desktop::autostart,
+            #[cfg(desktop)]
+            desktop::show_mini
         ])
         .run(tauri::generate_context!())
         .expect("Tockery konnte nicht gestartet werden");

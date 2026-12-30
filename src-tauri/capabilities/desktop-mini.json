@@ -1,0 +1,8 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "desktop-mini",
+  "description": "Drag the mini tracker and exchange events with the main window",
+  "platforms": ["linux", "macOS", "windows"],
+  "windows": ["mini"],
+  "permissions": ["core:default", "core:window:allow-start-dragging"]
+}
