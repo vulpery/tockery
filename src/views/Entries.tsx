@@ -4,14 +4,21 @@ import { Plus } from 'lucide-react';
 import { useState } from 'react';
 import type { ViewProps } from '../App';
 import { EntryList } from '../components/EntryList';
-import { dayKey, duration, entriesOf, type Entry } from '../model';
+import { dayKey, duration, entriesOf, shiftDay, type Entry } from '../model';
+import { billed } from '../timesheets';
 
-export function Entries(props: ViewProps) {
-  const { state, edit } = props;
+export function Entries(props: ViewProps & { now: number }) {
+  const { state, edit, now } = props;
   const [query, setQuery] = useState('');
   const [limit, setLimit] = useState(14);
   const needle = query.trim().toLowerCase();
   const names = new Map(state.projects.map(p => [p.id, `${p.name} ${p.customer}`]));
+  const today = dayKey(now);
+  const yesterday = shiftDay(today, -1);
+  const title = (day: string) => {
+    const relative = day === today ? 'Heute, ' : day === yesterday ? 'Gestern, ' : '';
+    return relative + new Date(`${day}T12:00:00`).toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long', year: day.slice(0, 4) === today.slice(0, 4) ? undefined : 'numeric' });
+  };
   const days = new Map<string, Entry[]>();
   for (const entry of entriesOf(state).sort((a, b) => b.start - a.start)) {
     if (!`${entry.description} ${entry.activity} ${entry.project} ${entry.task ?? ''} ${names.get(entry.project) ?? ''}`.toLowerCase().includes(needle)) continue;
@@ -19,13 +26,13 @@ export function Entries(props: ViewProps) {
     days.set(key, [...(days.get(key) ?? []), entry]);
   }
   return <>
-    <header className="bar"><h1>Zeiteinträge</h1>
-      <Input className="ml-auto w-56" type="search" aria-label="Einträge durchsuchen" placeholder="Suchen" value={query} onChange={e => setQuery(e.target.value)} />
-      <Button variant="outline" onClick={() => edit({ kind: 'new', day: dayKey(Date.now()) })}><Plus size={16} />Nachtragen</Button></header>
+    <header className="bar"><h1 className="max-sm:w-full">Zeiteinträge</h1>
+      <Input className="ml-auto w-56 max-sm:w-0 max-sm:min-w-28 max-sm:flex-1" type="search" aria-label="Einträge durchsuchen" placeholder="Suchen" value={query} onChange={e => setQuery(e.target.value)} />
+      <Button variant="outline" onClick={() => edit({ kind: 'new', day: today })}><Plus size={16} />Nachtragen</Button></header>
     {[...days].slice(0, limit).map(([day, entries]) => <section key={day} className="day">
-      <h2>{new Date(`${day}T12:00:00`).toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}<span>{duration(entries.reduce((sum, e) => sum + e.end - e.start, 0))}</span></h2>
+      <h2>{title(day)}<span>{duration(billed(entries))}</span></h2>
       <EntryList {...props} entries={entries} /></section>)}
-    {!days.size && <p className="empty">{needle ? 'Keine Einträge passen zur Suche.' : 'Noch keine Zeiteinträge. Starte den Timer oder trage eine Zeit nach.'}</p>}
+    {!days.size && <p className="empty">{needle ? 'Keine Einträge passen zur Suche.' : state.timer ? 'Der laufende Timer erscheint hier, sobald du ihn stoppst.' : 'Noch keine Zeiteinträge. Starte den Timer oder trage eine Zeit nach.'}</p>}
     {days.size > limit && <Button variant="outline" onClick={() => setLimit(limit + 14)}>Ältere Tage anzeigen</Button>}
   </>;
 }

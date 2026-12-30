@@ -1,17 +1,12 @@
 mod browser_login;
+#[cfg(desktop)]
+mod desktop;
 
 use reqwest::{Client, Method, Url};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::{io::Write, time::Duration};
 use tauri::Manager;
-
-#[cfg(desktop)]
-use tauri::{
-    Emitter,
-    menu::{Menu, MenuItem},
-    tray::TrayIconBuilder,
-};
 
 #[cfg(target_os = "android")]
 use keyring_core as keyring;
@@ -68,7 +63,11 @@ fn endpoint_allowed(method: &str, path: &str) -> bool {
         ),
         "POST" => matches!(
             path,
-            "api/resource/Timesheet" | "api/method/frappe.client.save"
+            "api/resource/Timesheet"
+                | "api/method/frappe.client.save"
+                | "api/method/frappe.client.submit"
+                | "api/method/frappe.model.workflow.get_transitions"
+                | "api/method/frappe.model.workflow.apply_workflow"
         ),
         "DELETE" => path
             .strip_prefix("api/resource/Timesheet/")
@@ -272,12 +271,14 @@ pub fn run() {
     #[cfg(desktop)]
     let builder = builder
         .plugin(tauri_plugin_single_instance::init(|app, _, _| {
-            if let Some(window) = app.get_webview_window("main") {
-                let _ = window.show();
-                let _ = window.set_focus();
-            }
+            desktop::show_main(app);
         }))
-        .setup(setup_desktop);
+        .plugin(tauri_plugin_global_shortcut::Builder::new().build())
+        .plugin(tauri_plugin_autostart::init(
+            tauri_plugin_autostart::MacosLauncher::LaunchAgent,
+            Some(vec![desktop::HIDDEN]),
+        ))
+        .setup(desktop::setup);
     #[cfg(mobile)]
     let builder = builder
         .plugin(tauri_plugin_deep_link::init())
@@ -302,61 +303,20 @@ pub fn run() {
             forget_connection,
             load_state,
             save_state,
-            timer_notification
+            timer_notification,
+            #[cfg(desktop)]
+            desktop::update_tray,
+            #[cfg(desktop)]
+            desktop::tray_tooltip,
+            #[cfg(desktop)]
+            desktop::set_shortcut,
+            #[cfg(desktop)]
+            desktop::autostart,
+            #[cfg(desktop)]
+            desktop::show_mini
         ])
         .run(tauri::generate_context!())
         .expect("Tockery konnte nicht gestartet werden");
-}
-
-#[cfg(desktop)]
-fn setup_desktop(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
-    let show = MenuItem::with_id(app, "show", "Tockery öffnen", true, None::<&str>)?;
-    let timer = MenuItem::with_id(app, "timer", "Timer starten / stoppen", true, None::<&str>)?;
-    let quit = MenuItem::with_id(app, "quit", "Tockery beenden", true, None::<&str>)?;
-    let menu = Menu::with_items(app, &[&show, &timer, &quit])?;
-    let mut tray = TrayIconBuilder::new()
-        .tooltip("Tockery · Zeit für gute Arbeit")
-        .menu(&menu)
-        .on_menu_event(|app, event| match event.id.as_ref() {
-            "quit" => app.exit(0),
-            "timer" => {
-                let _ = app.emit("toggle-timer", ());
-            }
-            "show" => {
-                if let Some(w) = app.get_webview_window("main") {
-                    let _ = w.show();
-                    let _ = w.set_focus();
-                }
-            }
-            _ => (),
-        });
-    #[cfg(target_os = "macos")]
-    {
-        tray = tray
-            .icon(tauri::include_image!(
-                "icons/tray/tockery-tray-black-32.png"
-            ))
-            .icon_as_template(true);
-    }
-    #[cfg(not(target_os = "macos"))]
-    {
-        tray = tray.icon(tauri::include_image!(
-            "icons/tray/tockery-tray-white-32.png"
-        ));
-    }
-    // Without a tray, keep normal close behavior so the app stays accessible.
-    if tray.build(app).is_ok() {
-        if let Some(window) = app.get_webview_window("main") {
-            let handle = window.clone();
-            window.on_window_event(move |event| {
-                if let tauri::WindowEvent::CloseRequested { api, .. } = event {
-                    api.prevent_close();
-                    let _ = handle.hide();
-                }
-            });
-        }
-    }
-    Ok(())
 }
 
 #[cfg(test)]
@@ -379,6 +339,12 @@ mod tests {
     #[test]
     fn restricts_api_surface() {
         assert!(endpoint_allowed("POST", "api/resource/Timesheet"));
+        assert!(endpoint_allowed("POST", "api/method/frappe.client.submit"));
+        assert!(endpoint_allowed(
+            "POST",
+            "api/method/frappe.model.workflow.apply_workflow"
+        ));
+        assert!(!endpoint_allowed("POST", "api/method/frappe.client.delete"));
         assert!(!endpoint_allowed("POST", "api/resource/User"));
         assert!(!endpoint_allowed("GET", "https://example.com"));
         assert!(!endpoint_allowed(

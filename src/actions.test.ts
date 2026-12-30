@@ -1,7 +1,7 @@
 import { beforeEach, expect, test, vi } from 'vitest';
-import { deleteEntry, retryEntry, saveEntry, setFields, skipOnboarding, startTimer, stopTimer } from './actions';
-import { marker, syncWorkspace, type Transport } from './erp';
-import { initialState, type AppState } from './model';
+import { deleteEntry, retryEntry, saveEntry, setFields, setTimerDuration, skipOnboarding, startTimer, stopTimer } from './actions';
+import { monthNote, syncWorkspace, type Transport } from './erp';
+import { initialState, parseDuration, type AppState } from './model';
 import { store } from './store';
 
 const fields = { project: 'P1', activity: 'Dev', description: 'Test' };
@@ -24,7 +24,7 @@ function server() {
     if (path.endsWith('get_logged_user')) return 'u';
     if (path.endsWith('get_list')) {
       const note = payload.filters.find((f: string[]) => f[0] === 'note')?.[2].replace(/%/g, '');
-      return [...docs.values()].filter(d => !note || d.note.includes(note)).map(d => ({ name: d.name }));
+      return [...docs.values()].filter(d => !note || d.note.includes(note)).map(d => ({ name: d.name, note: d.note }));
     }
     if (path.endsWith('client.get')) {
       if (!docs.has(payload.name)) throw 'ERPNext HTTP 404 (DoesNotExistError): weg';
@@ -60,6 +60,17 @@ test('manual entries may not overlap the running timer', async () => {
   await reset({ timer: { ...fields, start: base, scope: 'local' } });
   await expect(saveEntry(fields, { start: base, end: base + hour })).rejects.toThrow('laufenden Timer');
 });
+test('parses durations', () => {
+  expect(['1:30', '1:30:15', '1,5', '90'].map(parseDuration)).toEqual([5400000, 5415000, 5400000, 5400000]);
+  for (const text of ['', '0', '1:75', 'abc', '-5']) expect(() => parseDuration(text)).toThrow('Dauer');
+});
+test('changing the running duration moves the start without overlapping entries', async () => {
+  await saveEntry(fields, { start: base, end: base + hour });
+  await startTimer(fields);
+  await setTimerDuration(2 * hour);
+  expect(Math.abs(Date.now() - 2 * hour - store.get().timer!.start)).toBeLessThan(2000);
+  await expect(setTimerDuration(9.5 * hour)).rejects.toThrow('überschneidet');
+});
 test('creates, updates and deletes in ERPNext', async () => {
   await reset(connected);
   const erp = server();
@@ -67,7 +78,7 @@ test('creates, updates and deletes in ERPNext', async () => {
   const { id } = store.get().entries[0];
   await syncWorkspace(erp.api);
   expect(store.get().entries).toMatchObject([{ id, status: 'synced', start: base, end: base + hour }]);
-  expect([...erp.docs.values()][0].note).toBe(marker(id));
+  expect([...erp.docs.values()][0].note).toBe(monthNote({ project: 'P1', start: base }, 'UTC'));
   await saveEntry({ ...fields, description: 'Neu' }, { start: base, end: base + hour }, id);
   await syncWorkspace(erp.api);
   expect([...erp.docs.values()][0].time_logs[0].description).toBe('Neu');
@@ -115,4 +126,34 @@ test('skipping the welcome screen persists', async () => {
   await skipOnboarding();
   await store.load();
   expect(store.get().onboarded).toBe(true);
+});
+
+test('switches from the running timer to another activity without a gap or overlap', async () => {
+  await reset({ projects: [{ id: 'P1', name: 'Eins', customer: '' }, { id: 'P2', name: 'Zwei', customer: '' }] });
+  await startTimer(fields);
+  await stopTimer(undefined, { ...fields, project: 'P2', description: 'Weiter' });
+  const { entries, timer, recentProjects } = store.get();
+  expect(entries).toMatchObject([fields]);
+  expect(timer).toMatchObject({ project: 'P2', description: 'Weiter', start: entries[0].end });
+  expect(recentProjects).toEqual(['P2', 'P1']);
+});
+test('keeps the running timer when the switch is not possible', async () => {
+  await saveEntry(fields, { start: base, end: base + hour });
+  await store.update(s => ({ ...s, timer: { ...fields, start: base, scope: 'local' } }));
+  await expect(stopTimer(undefined, fields)).rejects.toThrow('überschneidet');
+  await expect(stopTimer(undefined, { ...fields, project: 'weg' })).rejects.toThrow('verfügbares Projekt');
+  expect(store.get().timer?.start).toBe(base);
+  expect(store.get().entries).toHaveLength(1);
+});
+test('stopping and starting within one second does not overlap', async () => {
+  await startTimer(fields);
+  await stopTimer();
+  await startTimer(fields);
+  await stopTimer(undefined, fields);
+  await stopTimer();
+  expect(store.get().entries).toHaveLength(3);
+});
+test('taking over an earlier activity keeps its task', async () => {
+  await setFields({ project: 'P2', activity: 'Dev', description: 'Alt', task: 'TASK-2' });
+  expect(store.get().draft.task).toBe('TASK-2');
 });

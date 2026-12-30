@@ -2,24 +2,25 @@ import { Alert, AlertDescription } from '@/components/ui/alert';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog';
 import { Label } from '@/components/ui/label';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
-import { Textarea } from '@/components/ui/textarea';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { useState, type FormEvent, type ReactNode } from 'react';
 import { errorText, saveEntry, stopTimer, toggleProjectFavorite, type Times } from '../actions';
 import { dateInput, dayKey, duration, type AppState, type Entry, type Fields } from '../model';
 import { ActivitySelect, ProjectPicker } from './ProjectPicker';
+import { SuggestField } from './SuggestField';
 import { TaskPicker } from './TaskPicker';
 
 function Modal({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
   return <Dialog open onOpenChange={open => { if (!open) onClose(); }}>
-    <DialogContent showCloseButton={false} aria-describedby={undefined} className="tockery-dialog">
+    <DialogContent showCloseButton={false} aria-describedby={undefined} className="tockery-dialog"
+      onEscapeKeyDown={e => { if ((e.target as HTMLElement).getAttribute('aria-controls') && (e.target as HTMLElement).ariaAutoComplete) e.preventDefault(); }}>
       <DialogTitle>{title}</DialogTitle>{children}
     </DialogContent>
   </Dialog>;
 }
 
-export type FormRequest = { kind: 'new'; day: string } | { kind: 'edit'; entry: Entry } | { kind: 'timer'; fields: Fields; times: Times; reason: string };
+export type FormRequest = { kind: 'new'; day: string; times?: Times } | { kind: 'edit'; entry: Entry } | { kind: 'timer'; fields: Fields; times: Times; reason: string; next?: Fields };
 
 const clock = (ms: number) => dateInput(ms).slice(11, 16);
 /** Combine the inputs; untouched values keep their seconds, an earlier end means the next day. */
@@ -36,7 +37,7 @@ export function resolveTimes(date: string, from: string, to: string, original?: 
 }
 
 export function EntryDialog({ state, request, onClose, onSaved }: { state: AppState; request: FormRequest; onClose: () => void; onSaved: () => void }) {
-  const original = request.kind === 'edit' ? request.entry : request.kind === 'timer' ? request.times : undefined;
+  const original = request.kind === 'edit' ? request.entry : request.times;
   const source = request.kind === 'edit' ? request.entry : request.kind === 'timer' ? request.fields : { ...state.draft, description: '' };
   const [fields, setFields] = useState<Fields>({ project: source.project, activity: source.activity, description: source.description, task: source.task });
   const [date, setDate] = useState(original ? dayKey(original.start) : request.kind === 'new' ? request.day : '');
@@ -52,7 +53,7 @@ export function EntryDialog({ state, request, onClose, onSaved }: { state: AppSt
     try {
       const times = resolveTimes(date, from, to, original);
       const clean = { ...fields, description: fields.description.trim() };
-      if (request.kind === 'timer') await stopTimer({ ...clean, ...times });
+      if (request.kind === 'timer') await stopTimer({ ...clean, ...times }, request.next);
       else await saveEntry(clean, times, request.kind === 'edit' ? request.entry.id : undefined);
       onSaved();
     } catch (err) { setError(errorText(err)); setBusy(false); }
@@ -60,7 +61,7 @@ export function EntryDialog({ state, request, onClose, onSaved }: { state: AppSt
   const title = request.kind === 'new' ? 'Zeit nachtragen' : request.kind === 'edit' ? 'Eintrag bearbeiten' : 'Timer abschließen';
   return <Modal title={title} onClose={onClose}><form onSubmit={submit}>
     <Label htmlFor="f-text">Beschreibung</Label>
-    <Textarea id="f-text" autoFocus rows={2} value={fields.description} onChange={e => setFields({ ...fields, description: e.target.value })} />
+    <SuggestField id="f-text" state={state} autoFocus multiline value={fields.description} onChange={description => setFields({ ...fields, description })} onPick={setFields} />
     <div className="grid2">
       <div><Label htmlFor="f-project">Projekt</Label><ProjectPicker id="f-project" state={state} value={fields.project} onChange={project => setFields({ ...fields, project, task: fields.project === project ? fields.task : undefined })}
         onToggleFavorite={project => { void toggleProjectFavorite(project).catch(err => setError(errorText(err))); }} /></div>
@@ -75,7 +76,7 @@ export function EntryDialog({ state, request, onClose, onSaved }: { state: AppSt
       <div><Label htmlFor="f-to">Bis</Label><Input id="f-to" type="time" required placeholder="HH:MM" value={to} onChange={e => setTo(e.target.value)} /></div>
     </div>
     {error && <Alert variant="destructive" className="my-3"><AlertDescription>{error}</AlertDescription></Alert>}
-    <footer><span className="muted">{length && `Dauer ${length}`}</span><Button variant="outline" type="button" onClick={onClose}>Abbrechen</Button><Button variant="default" disabled={busy}>Speichern</Button></footer>
+    <footer><span className="muted">{length && `Dauer ${length}`}</span><Button variant="outline" type="button" onClick={onClose}>Abbrechen</Button><Button variant="default" disabled={busy}>{request.kind === 'timer' && request.next ? 'Speichern und wechseln' : 'Speichern'}</Button></footer>
   </form></Modal>;
 }
 

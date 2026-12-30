@@ -1,8 +1,8 @@
 import { invoke } from '@tauri-apps/api/core';
 import { bootstrap, isSyncing, syncWorkspace } from './erp';
-import { editable, entriesOf, sharedTimerEnabled, initialState, localActivities, localProjects, scopeOf, validateEntry, type AppState, type Entry, type Fields } from './model';
+import { CLOCK_TOLERANCE, editable, entriesOf, sharedTimerEnabled, initialState, localActivities, localProjects, scopeOf, validateEntry, type AppState, type Entry, type Fields } from './model';
 import { native, store } from './store';
-import { startSharedTimer, stopSharedTimer } from './sharedTimer';
+import { discardSharedTimer, editSharedTimer, startSharedTimer, stopSharedTimer } from './sharedTimer';
 
 export type Times = { start: number; end: number };
 const second = (ms: number) => Math.floor(ms / 1000) * 1000;
@@ -36,14 +36,21 @@ export function toggleProjectFavorite(project: string) {
   });
 }
 
-export function setFields(patch: Partial<Fields>) {
+export function setFields(patch: Partial<Fields>): Promise<unknown> {
+  const { timer } = store.get();
+  // Queue right away, so a stop that follows cannot overtake the change.
+  if (timer?.shared) return editSharedTimer('project' in patch && patch.project !== timer.project ? { task: undefined, ...patch } : patch);
   return store.update(s => {
     if (s.timer?.shared) return s;
     const current = s.timer ?? s.draft;
     const updated = { ...current, ...patch };
-    if (patch.project !== undefined && patch.project !== current.project) updated.task = undefined;
+    if (patch.project !== undefined && patch.project !== current.project && !('task' in patch)) updated.task = undefined;
     return s.timer ? { ...s, timer: { ...s.timer, ...updated } } : { ...s, draft: updated };
   });
+}
+export const startable = (s: AppState, fields: Fields) => s.projects.some(p => p.id === fields.project) && s.activities.includes(fields.activity);
+function assertStartable(s: AppState, fields: Fields) {
+  if (!startable(s, fields)) throw new Error('Bitte ein verfügbares Projekt und eine Tätigkeit auswählen.');
 }
 export async function startTimer(fields?: Fields) {
   // Flush pending project and description changes before constructing the remote draft.
@@ -51,9 +58,7 @@ export async function startTimer(fields?: Fields) {
   if (sharedTimerEnabled(snapshot)) {
     if (snapshot.timer) throw new Error('Es läuft bereits ein Timer.');
     const next = fieldsOf(fields ?? snapshot.draft);
-    if (!snapshot.projects.some(p => p.id === next.project) || !snapshot.activities.includes(next.activity)) {
-      throw new Error('Bitte ein verfügbares Projekt und eine Tätigkeit auswählen.');
-    }
+    assertStartable(snapshot, next);
     await startSharedTimer(next);
     return;
   }
@@ -61,13 +66,18 @@ export async function startTimer(fields?: Fields) {
     if (s.timer) throw new Error('Es läuft bereits ein Timer.');
     if (sharedTimerEnabled(s)) throw new Error('Der gemeinsame Timer wurde aktiviert. Bitte erneut starten.');
     const next = fieldsOf(fields ?? s.draft);
-    if (!s.projects.some(p => p.id === next.project) || !s.activities.includes(next.activity)) throw new Error('Bitte ein verfügbares Projekt und eine Tätigkeit auswählen.');
-    return { ...s, timer: { ...next, start: second(Date.now()), scope: scopeOf(s) }, draft: next, recentProjects: recent(s, next.project) };
+    assertStartable(s, next);
+    return { ...s, timer: { ...next, start: nextStart(s), scope: scopeOf(s) }, draft: next, recentProjects: recent(s, next.project) };
   });
 }
-export async function stopTimer(override?: Fields & Times) {
+/** Starts right after an entry that was rounded up into the future. */
+const nextStart = (s: AppState) => Math.max(second(Date.now()), ...entriesOf(s).map(e => e.end).filter(end => end <= Date.now() + CLOCK_TOLERANCE));
+/** Stops the timer and, with `next`, starts that activity right after it. */
+export async function stopTimer(override?: Fields & Times, next?: Fields) {
+  if (next) assertStartable(store.get(), next);
   if (store.get().timer?.shared) {
     await stopSharedTimer();
+    if (next) await startTimer(next);
     return;
   }
   await store.update(s => {
@@ -75,12 +85,32 @@ export async function stopTimer(override?: Fields & Times) {
     const times = override ?? { start: s.timer.start, end: Math.max(second(Date.now()), s.timer.start + 1000) };
     const entry = newEntry(s, override ?? s.timer, { start: times.start, end: times.end });
     validateEntry(entry, entriesOf(s));
-    return { ...s, timer: null, entries: [...s.entries, entry], draft: { ...fieldsOf(entry), description: '' }, recentProjects: recent(s, entry.project) };
+    const stopped: AppState = { ...s, timer: null, entries: [...s.entries, entry], draft: { ...fieldsOf(entry), description: '' }, recentProjects: recent(s, entry.project) };
+    if (!next) return stopped;
+    return { ...stopped, timer: { ...fieldsOf(next), start: nextStart(stopped), scope: scopeOf(s) }, draft: fieldsOf(next), recentProjects: recent(stopped, next.project) };
   });
 }
-export function discardTimer() {
+/** Moves the start so that the running timer shows the given duration now. */
+export async function setTimerDuration(ms: number): Promise<unknown> {
+  const { timer } = store.get();
+  if (timer?.shared) {
+    const end = second(Date.now());
+    validateEntry({ ...timer, start: end - ms, end }, entriesOf(store.get()));
+    return editSharedTimer({ start: end - ms });
+  }
   return store.update(s => {
-    if (s.timer?.shared) throw new Error('Einen gemeinsamen Timer bitte in Tockery oder ERPNext abschließen.');
+    if (!s.timer) throw new Error('Es läuft kein Timer.');
+    if (s.timer.shared) throw new Error('Der Timer hat sich geändert. Bitte erneut versuchen.');
+    const end = second(Date.now());
+    const timer = { ...s.timer, start: end - ms };
+    validateEntry({ ...timer, end }, entriesOf(s));
+    return { ...s, timer };
+  });
+}
+export async function discardTimer() {
+  if (store.get().timer?.shared) return discardSharedTimer();
+  await store.update(s => {
+    if (s.timer?.shared) throw new Error('Der Timer hat sich geändert. Bitte erneut versuchen.');
     return { ...s, timer: null };
   });
 }
@@ -89,7 +119,7 @@ export function saveEntry(fields: Fields, times: Times, id?: string) {
   return store.update(s => {
     const previous = id ? findEditable(s, id) : undefined;
     const base = newEntry(s, fields, times);
-    const entry: Entry = previous ? { ...base, id: previous.id, scope: previous.scope, remote: previous.remote } : base;
+    const entry: Entry = previous ? { ...base, id: previous.id, scope: previous.scope, remote: previous.remote, moving: previous.moving } : base;
     validateEntry(entry, entriesOf(s), id);
     if (s.timer && entry.end > s.timer.start) throw new Error('Dieser Zeitraum überschneidet sich mit dem laufenden Timer.');
     return { ...s, entries: previous ? s.entries.map(e => e.id === id ? entry : e) : [...s.entries, entry], recentProjects: recent(s, entry.project) };
