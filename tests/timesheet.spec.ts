@@ -4,11 +4,11 @@ const user = 'anna@example.test';
 const time = (day: number, hour: number) => new Date(2026, 11, day, hour).getTime();
 const stamp = (day: number, hour: number) => `2026-12-${String(day).padStart(2, '0')} ${String(hour).padStart(2, '0')}:00:00`;
 
+const row = (name: string, day: number, hour: number, description: string) => ({ name, project: 'PROJ-1', activity_type: 'Entwicklung', description, from_time: stamp(day, hour), to_time: stamp(day, hour + 2) });
 /** Runs the app against an in-memory ERPNext behind the Tauri bridge. */
-async function connect(page: Page) {
+async function connect(page: Page, extra: Record<string, unknown> = {}) {
   const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
-  const row = (name: string, day: number, hour: number, description: string) => ({ name, project: 'PROJ-1', activity_type: 'Entwicklung', description, from_time: stamp(day, hour), to_time: stamp(day, hour + 2) });
-  const docs = { 'TS-1': { name: 'TS-1', modified: '1', docstatus: 0, owner: user, employee: 'EMP-1', note: 'TockeryMonth:2026-12|PROJ-1', time_logs: [row('a', 1, 9, 'Konzept'), row('b', 2, 9, 'Umsetzung')] } };
+  const docs = { 'TS-1': { name: 'TS-1', modified: '1', docstatus: 0, owner: user, employee: 'EMP-1', note: 'TockeryMonth:2026-12|PROJ-1', time_logs: [row('a', 1, 9, 'Konzept'), row('b', 2, 9, 'Umsetzung')] }, ...extra };
   const state = { version: 1, connection: { server: 'https://erp.example.test', clientId: 'x' }, profile: { user, employee: 'EMP-1', name: 'Anna', company: 'Vulpery' },
     projects: [{ id: 'PROJ-1', name: 'Webseite', customer: 'Kunde' }], activities: ['Entwicklung'], entries: [], timer: null, draft: { project: '', activity: 'Entwicklung', description: '' },
     recentProjects: [], theme: 'light', timezone, lastSync: null, onboarded: true };
@@ -58,4 +58,12 @@ test('keeps the timesheet inside a phone viewport', async ({ page }) => {
   await page.getByRole('navigation').getByRole('button', { name: 'Timesheet' }).click();
   await expect(page.getByRole('button', { name: 'Einreichen' })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(360);
+});
+
+test('leaves cancelled entries out of the day total', async ({ page }) => {
+  await page.clock.setFixedTime(new Date(time(2, 16)));
+  await connect(page, { 'TS-2': { name: 'TS-2', modified: '1', docstatus: 2, owner: user, employee: 'EMP-1', note: '', time_logs: [row('c', 2, 13, 'Storniertes')] } });
+  await page.goto('/');
+  await expect(page.getByText('Storniertes', { exact: true })).toBeVisible();
+  await expect(page.locator('.day h2').first()).toContainText('02:00');
 });
