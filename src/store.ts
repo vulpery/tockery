@@ -2,6 +2,8 @@ import { invoke, isTauri } from '@tauri-apps/api/core';
 import { initialState, stateSchema, type AppState } from './model';
 
 export const native = isTauri();
+/** iPads identify as a Mac but have a touch screen. */
+export const desktop = native && !/Android|iPhone|iPad/.test(navigator.userAgent) && !(/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
 const KEY = 'tockery.workspace.v1';
 let state: AppState = initialState();
 const listeners = new Set<() => void>();
