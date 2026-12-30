@@ -13,6 +13,7 @@ async function connect(page: Page, extra: Record<string, unknown> = {}, shared =
     projects: [{ id: 'PROJ-1', name: 'Webseite', customer: 'Kunde' }], activities: ['Entwicklung'], entries: [], timer: null, draft: { project: '', activity: 'Entwicklung', description: '' },
     recentProjects: [], theme: 'light', timezone, lastSync: null, onboarded: true, sharedTimerScopes: shared ? [`https://erp.example.test|${user}`] : [] };
   await page.addInitScript(({ docs, state }) => {
+    const taken = 'Control+Alt+KeyT';
     const server = docs as Record<string, any>;
     const erp = ({ path, payload }: any) => {
       if (path.endsWith('get_logged_user')) return state.profile.user;
@@ -25,7 +26,7 @@ async function connect(page: Page, extra: Record<string, unknown> = {}, shared =
     };
     Object.assign(window, { isTauri: true, __TAURI_EVENT_PLUGIN_INTERNALS__: { unregisterListener() {} }, __TAURI_INTERNALS__: {
       metadata: { currentWindow: { label: 'main' }, currentWebview: { label: 'main' } }, transformCallback: () => 1,
-      invoke: async (command: string, args: any) => command === 'load_state' ? state : command === 'erp_request' ? { message: erp(args) } : null,
+      invoke: async (command: string, args: any) => command === 'load_state' ? state : command === 'erp_request' ? { message: erp(args) } : command === 'set_shortcut' && args.shortcut === taken ? Promise.reject('Das Tastenkürzel ist schon belegt.') : null,
     } });
   }, { docs, state });
 }
@@ -89,4 +90,23 @@ test('edits and discards a shared timer on a phone', async ({ page }) => {
   await page.getByRole('alertdialog').getByRole('button', { name: 'Verwerfen' }).click();
   await expect(page.getByRole('button', { name: 'Starten' })).toBeVisible();
   await expect(page.getByRole('alert')).toHaveCount(0);
+});
+
+test('records, rejects and removes the global shortcut', async ({ page }) => {
+  await connect(page);
+  await page.goto('/');
+  await page.getByRole('navigation').getByRole('button', { name: 'Einstellungen' }).click();
+  const field = page.getByLabel('Timer starten und stoppen');
+  await field.click();
+  await page.keyboard.press('Control+Alt+t');
+  await expect(page.getByRole('alert')).toContainText('belegt');
+  await expect(field).toHaveText('Tastenkürzel festlegen');
+  await field.click();
+  await page.keyboard.press('t');
+  await expect(field).toHaveText('Tasten drücken …');
+  await page.keyboard.press('Control+Alt+Space');
+  await expect(field).toHaveText('Strg + Alt + Leertaste');
+  await expect(page.getByRole('alert')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Entfernen' }).click();
+  await expect(field).toHaveText('Tastenkürzel festlegen');
 });

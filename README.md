@@ -36,6 +36,10 @@ Die App übernimmt die ERPNext-Vorgaben für Abrechenbarkeit. Im ERPNext-Standar
 
 Bei einer unterbrochenen Anlage sucht Tockery beim nächsten Sync nach einer eigenen Zeitzeile mit gleichem Beginn, Ende, Projekt und gleicher Tätigkeit. Falls der Serverstand unklar bleibt, zeigt Tockery den lokalen Eintrag als **Unklar**. Beim Bearbeiten prüft ERPNext zusätzlich den Änderungszeitpunkt. Für das Löschen eines ganzen Timesheets prüft Tockery den Änderungszeitpunkt unmittelbar vor dem Löschen. Zwischen beiden Aufrufen kann ERPNext den Entwurf ändern, da der Standard-DELETE keinen bedingten Löschaufruf anbietet. [Frappe REST-API](https://docs.frappe.io/framework/user/en/api/rest)
 
+## Desktop-Funktionen
+
+Das Tray-Menü zeigt den laufenden Timer und startet die letzten Tätigkeiten direkt. Unter **Einstellungen → Desktop** lässt sich ein systemweites Tastenkürzel zum Starten und Stoppen festlegen. Unter Linux mit Wayland lassen viele Desktops solche Kürzel nicht zu.
+
 ## Prüfung
 
 ```sh

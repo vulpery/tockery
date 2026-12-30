@@ -5,11 +5,12 @@ import { Button } from '@/components/ui/button';
 import { disconnect } from '../actions';
 import type { ViewProps } from '../App';
 import { Combobox } from '../components/Combobox';
+import { DesktopSettings } from '../components/DesktopSettings';
 import { ErpLoginForm, SignInStatus, useBrowserSignIn } from '../components/ErpLogin';
 import { pendingCount, refreshCatalog } from '../erp';
 import { sharedTimerEnabled, type AppState } from '../model';
 import { setSharedTimerEnabled } from '../sharedTimer';
-import { store } from '../store';
+import { desktop, store } from '../store';
 
 const zones = Intl.supportedValuesOf('timeZone');
 export function Settings({ state, run, confirm }: ViewProps) {
@@ -45,6 +46,7 @@ export function Settings({ state, run, confirm }: ViewProps) {
         onChange={timezone => set({ timezone })} placeholder="Zeitzone wählen" empty="Keine Zeitzone gefunden" />
       <p className="muted">Muss mit der Zeitzone in den ERPNext-Systemeinstellungen übereinstimmen, sonst verschieben sich die Zeiten.</p>
     </CardContent></Card>
+    {desktop && <DesktopSettings state={state} />}
     <Card><CardHeader><CardTitle>Darstellung</CardTitle></CardHeader><CardContent><Label htmlFor="s-theme">Farbschema</Label>
       <Select value={state.theme} onValueChange={theme => set({ theme: theme as AppState['theme'] })}>
         <SelectTrigger id="s-theme" className="w-full bg-card dark:bg-card"><SelectValue /></SelectTrigger>

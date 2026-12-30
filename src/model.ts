@@ -31,6 +31,8 @@ export const stateSchema = z.object({
   favoriteProjects: z.record(z.string(), z.array(z.string())).default({}),
   theme: z.enum(['light', 'dark', 'system']), timezone: z.string(), lastSync: z.number().nullable(),
   onboarded: z.boolean().default(false),
+  /** Global shortcut that toggles the timer, desktop only. */
+  shortcut: z.string().nullable().default(null),
 });
 export type AppState = z.infer<typeof stateSchema>;
 export type RunningTimer = NonNullable<AppState['timer']>;
@@ -47,7 +49,7 @@ export const localActivities = ['Entwicklung', 'Konzeption', 'Besprechung', 'Org
 export function initialState(): AppState {
   return { version: 1, browserClients: {}, connection: null, profile: null, projects: localProjects, activities: localActivities,
     entries: [], timer: null, sharedTimerScopes: [], workflowStart: {}, draft: { project: '', activity: 'Entwicklung', description: '' }, recentProjects: [], favoriteProjects: {},
-    theme: 'light', timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'Europe/Berlin', lastSync: null, onboarded: false };
+    theme: 'light', timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'Europe/Berlin', lastSync: null, onboarded: false, shortcut: null };
 }
 export function scopeOf(s: AppState): string { return s.connection && s.profile ? `${s.connection.server}|${s.profile.user}` : 'local'; }
 export function entriesOf(s: AppState): Entry[] { return s.entries.filter(e => e.scope === scopeOf(s) && e.status !== 'deleting'); }
