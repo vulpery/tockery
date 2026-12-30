@@ -1,10 +1,12 @@
 use serde::Deserialize;
+use std::sync::Mutex;
 use tauri::{
     AppHandle, Emitter, Manager, Wry,
     image::Image,
     menu::{Menu, MenuItem, PredefinedMenuItem},
     tray::TrayIconBuilder,
 };
+use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, ShortcutState};
 
 const TRAY: &str = "tockery";
 
@@ -92,7 +94,40 @@ pub fn tray_tooltip(app: AppHandle, text: String) -> Result<(), String> {
     }
 }
 
+#[derive(Default)]
+struct ActiveShortcut(Mutex<Option<Shortcut>>);
+
+/// Replaces the shortcut that toggles the timer. A rejected one leaves the previous one active.
+#[tauri::command]
+pub fn set_shortcut(app: AppHandle, shortcut: Option<String>) -> Result<(), String> {
+    let next = shortcut
+        .map(|text| text.parse::<Shortcut>())
+        .transpose()
+        .map_err(|_| "Dieses Tastenkürzel wird nicht unterstützt.")?;
+    let state = app.state::<ActiveShortcut>();
+    let mut active = state.0.lock().map_err(|e| e.to_string())?;
+    if *active == next {
+        return Ok(());
+    }
+    let shortcuts = app.global_shortcut();
+    if let Some(next) = next {
+        shortcuts
+            .on_shortcut(next, |app, _, event| {
+                if event.state() == ShortcutState::Pressed {
+                    let _ = app.emit_to("main", "toggle-timer", ());
+                }
+            })
+            .map_err(|_| "Das Tastenkürzel ist schon von einem anderen Programm belegt oder wird vom System nicht zugelassen.")?;
+    }
+    if let Some(previous) = active.take() {
+        let _ = shortcuts.unregister(previous);
+    }
+    *active = next;
+    Ok(())
+}
+
 pub fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
+    app.manage(ActiveShortcut::default());
     let menu = build_menu(app.handle(), &TrayMenu::default())?;
     let tray = TrayIconBuilder::with_id(TRAY)
         .tooltip("Tockery")

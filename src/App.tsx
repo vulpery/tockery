@@ -11,6 +11,7 @@ import { ConfirmDialog, EntryDialog, type ConfirmRequest, type FormRequest } fro
 import { pendingCount } from './erp';
 import { duration, scopeOf, sharedTimerEnabled, type AppState, type Fields } from './model';
 import { desktop, native, store } from './store';
+import { registerShortcut, shortcutLabel } from './shortcut';
 import { refreshSharedTimer } from './sharedTimer';
 import { showTimerNotice, timerNotice } from './timerNotification';
 import { trayModel, trayTooltip, updateTray, updateTrayTooltip } from './tray';
@@ -111,6 +112,10 @@ export default function App() {
   }, [loaded, shared, scope]);
   const notice = loaded && native ? JSON.stringify(timerNotice(state)) : '';
   useEffect(() => { if (notice) showTimerNotice(JSON.parse(notice)); }, [notice]);
+  useEffect(() => {
+    const { shortcut } = store.get();
+    if (loaded && desktop && shortcut) registerShortcut(shortcut).catch(e => setError(`${shortcutLabel(shortcut)}: ${errorText(e)}`));
+  }, [loaded]);
   const tray = loaded && desktop ? trayModel(state) : null;
   const trayKey = JSON.stringify(tray);
   useEffect(() => { if (tray) { trayTasks.current = tray.tasks; updateTray(tray.running, tray.recent); } }, [trayKey]);

@@ -273,6 +273,7 @@ pub fn run() {
         .plugin(tauri_plugin_single_instance::init(|app, _, _| {
             desktop::show_main(app);
         }))
+        .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .setup(desktop::setup);
     #[cfg(mobile)]
     let builder = builder
@@ -302,7 +303,9 @@ pub fn run() {
             #[cfg(desktop)]
             desktop::update_tray,
             #[cfg(desktop)]
-            desktop::tray_tooltip
+            desktop::tray_tooltip,
+            #[cfg(desktop)]
+            desktop::set_shortcut
         ])
         .run(tauri::generate_context!())
         .expect("Tockery konnte nicht gestartet werden");
