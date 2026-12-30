@@ -194,3 +194,33 @@ test('fills a gap from the day band on a phone', async ({ page }) => {
   await expect(page.getByRole('group', { name: 'Lücken nachtragen' })).toHaveCount(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(360);
 });
+
+test('suggests earlier activities in the tracker and the dialog', async ({ page }) => {
+  await open(page);
+  await page.getByRole('combobox', { name: 'Projekt', exact: true }).click();
+  await page.getByRole('option', { name: /Tockery/ }).click();
+  const description = page.getByRole('textbox', { name: 'Beschreibung' });
+  await description.fill('Suche einbauen');
+  await description.press('Enter');
+  await page.getByRole('button', { name: 'Stoppen' }).click();
+  await page.getByRole('combobox', { name: 'Projekt', exact: true }).click();
+  await page.getByRole('option', { name: /Internes/ }).click();
+  const options = page.getByRole('listbox', { name: 'Frühere Tätigkeiten' }).getByRole('option');
+  await description.fill('such');
+  await expect(options).toHaveText([/Suche einbauen.*Tockery/]);
+  await description.press('ArrowDown');
+  await description.press('Enter');
+  await expect(description).toHaveValue('Suche einbauen');
+  await expect(options).toHaveCount(0);
+  await expect(page.getByRole('combobox', { name: 'Projekt', exact: true })).toContainText('Tockery');
+  await expect(page.getByRole('button', { name: 'Starten' })).toBeVisible();
+  await page.getByRole('button', { name: 'Nachtragen', exact: true }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByLabel('Beschreibung').fill('such');
+  await dialog.getByLabel('Beschreibung').press('Escape');
+  await expect(options).toHaveCount(0);
+  await expect(dialog).toBeVisible();
+  await dialog.getByLabel('Beschreibung').fill('suc');
+  await options.click();
+  await expect(dialog.getByLabel('Beschreibung')).toHaveValue('Suche einbauen');
+});

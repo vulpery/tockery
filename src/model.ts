@@ -78,6 +78,20 @@ export function inRange(entry: Pick<Entry, 'start' | 'end'>, start: number, end:
 export function totalFor(entries: Entry[], key: string): number {
   const [start, end] = dayBounds(key); return entries.reduce((sum, e) => sum + (e.remote?.docstatus === 2 ? 0 : inRange(e, start, end)), 0);
 }
+/** Earlier activities that can be started again, latest first and without duplicates. */
+export function recentTasks(s: AppState, query = '', limit = 5): Fields[] {
+  const needle = query.trim().toLowerCase();
+  const found = new Map<string, Fields>();
+  for (const { project, activity, description, task } of entriesOf(s).sort((a, b) => b.start - a.start)) {
+    if (found.size === limit) break;
+    const known = s.projects.find(p => p.id === project);
+    if (!known || !s.activities.includes(activity) || !description.trim()) continue;
+    if (!`${description} ${known.name} ${known.customer}`.toLowerCase().includes(needle)) continue;
+    const key = JSON.stringify([project, activity, description, task]);
+    if (!found.has(key)) found.set(key, { project, activity, description, task });
+  }
+  return [...found.values()];
+}
 const MIN_GAP = 5 * 60000;
 /** Untracked time between the first entry of a day and now, or the start of the running timer. */
 export function dayGaps(entries: Entry[], timer: AppState['timer'], day: string, now: number): { start: number; end: number }[] {

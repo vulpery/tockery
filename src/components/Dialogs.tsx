@@ -2,18 +2,19 @@ import { Alert, AlertDescription } from '@/components/ui/alert';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog';
 import { Label } from '@/components/ui/label';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
-import { Textarea } from '@/components/ui/textarea';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { useState, type FormEvent, type ReactNode } from 'react';
 import { errorText, saveEntry, stopTimer, toggleProjectFavorite, type Times } from '../actions';
 import { dateInput, dayKey, duration, type AppState, type Entry, type Fields } from '../model';
 import { ActivitySelect, ProjectPicker } from './ProjectPicker';
+import { SuggestField } from './SuggestField';
 import { TaskPicker } from './TaskPicker';
 
 function Modal({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
   return <Dialog open onOpenChange={open => { if (!open) onClose(); }}>
-    <DialogContent showCloseButton={false} aria-describedby={undefined} className="tockery-dialog">
+    <DialogContent showCloseButton={false} aria-describedby={undefined} className="tockery-dialog"
+      onEscapeKeyDown={e => { if ((e.target as HTMLElement).getAttribute('aria-controls') && (e.target as HTMLElement).ariaAutoComplete) e.preventDefault(); }}>
       <DialogTitle>{title}</DialogTitle>{children}
     </DialogContent>
   </Dialog>;
@@ -60,7 +61,7 @@ export function EntryDialog({ state, request, onClose, onSaved }: { state: AppSt
   const title = request.kind === 'new' ? 'Zeit nachtragen' : request.kind === 'edit' ? 'Eintrag bearbeiten' : 'Timer abschließen';
   return <Modal title={title} onClose={onClose}><form onSubmit={submit}>
     <Label htmlFor="f-text">Beschreibung</Label>
-    <Textarea id="f-text" autoFocus rows={2} value={fields.description} onChange={e => setFields({ ...fields, description: e.target.value })} />
+    <SuggestField id="f-text" state={state} autoFocus multiline value={fields.description} onChange={description => setFields({ ...fields, description })} onPick={setFields} />
     <div className="grid2">
       <div><Label htmlFor="f-project">Projekt</Label><ProjectPicker id="f-project" state={state} value={fields.project} onChange={project => setFields({ ...fields, project, task: fields.project === project ? fields.task : undefined })}
         onToggleFavorite={project => { void toggleProjectFavorite(project).catch(err => setError(errorText(err))); }} /></div>
