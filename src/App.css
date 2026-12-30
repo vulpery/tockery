@@ -110,6 +110,9 @@ output { color: var(--muted); font-size: clamp(34px, 4vw, 46px); font-weight: 65
 .band-track b { position: absolute; inset-block: -4px; width: 2px; margin-left: -1px; border-radius: 2px; background: var(--logo-cream); }
 .band-hours { position: relative; height: 16px; margin-top: 6px; color: var(--muted); font-size: 12px; line-height: 16px; font-variant-numeric: tabular-nums; }
 .band-hours span { position: absolute; transform: translateX(-50%); }
+.band-track .band-gap { position: absolute; inset-block: 0; min-width: 0; padding: 0; border: 0; border-radius: 3px; background: transparent; cursor: pointer; }
+.band-track .band-gap:hover { background: repeating-linear-gradient(-45deg, #f49b5466 0 4px, transparent 4px 8px); }
+.gaps { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-variant-numeric: tabular-nums; }
 .go, .primary { color: var(--logo-navy); border: 0; background: var(--primary); }
 .go { padding: 10px 14px; min-height: 42px; }
 .timer.on .go, .danger { color: #fff; background: var(--danger-fill); }
@@ -225,4 +228,4 @@ output .duration-field { width: 4.2em; height: 52px; font: inherit; letter-spaci
 }
 @media (prefers-reduced-motion: reduce) { .nav-tabs svg { transition: none; } }
 /* Unlayered so touch targets win over the button utilities. */
-@media (pointer: coarse) { .entries .tools button[data-slot="button"] { width: 44px; height: 44px; } }
+@media (pointer: coarse) { .gaps button[data-slot="button"] { height: 44px; } .entries .tools button[data-slot="button"] { width: 44px; height: 44px; } }
