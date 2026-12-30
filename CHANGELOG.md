@@ -1,5 +1,22 @@
 # Changelog
 
+## [1.1.0-beta.4](https://github.com/vulpery/tockery/compare/v1.1.0-beta.3...v1.1.0-beta.4) (2026-12-30)
+
+### Features
+
+* [#37](https://github.com/vulpery/tockery/issues/37) Switch Running Timer Directly ([#46](https://github.com/vulpery/tockery/issues/46)) ([128c760](https://github.com/vulpery/tockery/commit/128c760f0a0bfe28137c092e6ceaa5844c851532))
+* [#38](https://github.com/vulpery/tockery/issues/38) Fill Gaps From The Day Band ([#47](https://github.com/vulpery/tockery/issues/47)) ([67d32c8](https://github.com/vulpery/tockery/commit/67d32c851952dc79090e187b65c5ea7d61e1e106))
+* [#39](https://github.com/vulpery/tockery/issues/39) Suggest Previous Entries While Typing ([#48](https://github.com/vulpery/tockery/issues/48)) ([273c6e8](https://github.com/vulpery/tockery/commit/273c6e8694284fc348ddb442a3be7d2ecdfeeb48))
+* [#40](https://github.com/vulpery/tockery/issues/40) Edit And Discard Shared Timers ([#49](https://github.com/vulpery/tockery/issues/49)) ([0cb2b8c](https://github.com/vulpery/tockery/commit/0cb2b8caf262bab3ad9fd89e564e84bf49317016))
+* [#41](https://github.com/vulpery/tockery/issues/41) Show Running Timer And Recent Tasks In The Tray ([#50](https://github.com/vulpery/tockery/issues/50)) ([5bbadcd](https://github.com/vulpery/tockery/commit/5bbadcde1d345f0f6d5abfb58eb94c86a3dc9057))
+* [#42](https://github.com/vulpery/tockery/issues/42) Toggle The Timer With A Global Shortcut ([#51](https://github.com/vulpery/tockery/issues/51)) ([1751ea0](https://github.com/vulpery/tockery/commit/1751ea023807431274e9be9971cff6fd6a79a81b))
+* [#43](https://github.com/vulpery/tockery/issues/43) Launch Tockery At Login ([#52](https://github.com/vulpery/tockery/issues/52)) ([a1f373b](https://github.com/vulpery/tockery/commit/a1f373be31581175234ff389bc8da5eeb68d1189))
+* [#44](https://github.com/vulpery/tockery/issues/44) Add Always On Top Mini Tracker ([#53](https://github.com/vulpery/tockery/issues/53)) ([06f837b](https://github.com/vulpery/tockery/commit/06f837b2b6afcfcd086ea855ad528d8ea8a25168))
+
+### Bug Fixes
+
+* [#36](https://github.com/vulpery/tockery/issues/36) Exclude Cancelled Entries From Day Totals ([#45](https://github.com/vulpery/tockery/issues/45)) ([6e13218](https://github.com/vulpery/tockery/commit/6e13218c026154f664b655d62e829672ff98580a))
+
 ## [1.1.0-beta.3](https://github.com/vulpery/tockery/compare/v1.1.0-beta.2...v1.1.0-beta.3) (2026-12-26)
 
 ### Features
