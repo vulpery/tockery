@@ -1,10 +1,18 @@
-import { getDoc, isGone, listAll, openTimerRow, remoteEntry, TIMER_NOTE_PREFIX, transport, type Row, type Timesheet, type Transport } from './erp';
+import { getDoc, isGone, listAll, lostRace, openTimerRow, remoteEntry, TIMER_NOTE_PREFIX, transport, type Row, type Timesheet, type Transport } from './erp';
 import { type AppState, type Entry, type Fields, type RunningTimer, fromServerTime, scopeOf, sharedTimerEnabled, toServerTime, validateEntry, entriesOf } from './model';
 import { store } from './store';
 
 /** Starts this close together are one simultaneous start on two devices. */
 const SIMULTANEOUS = 2 * 60000;
-let requestInProgress = false;
+let waiting = 0;
+let last: Promise<unknown> = Promise.resolve();
+/** Runs timer requests one after another, so an edit is never lost to a poll or overtaken by a stop. */
+function exclusive<T>(run: () => Promise<T>): Promise<T> {
+  waiting++;
+  const task = last.then(run).finally(() => { waiting--; });
+  last = task.catch(() => {});
+  return task;
+}
 
 type Connected = AppState & {
   connection: NonNullable<AppState['connection']>;
@@ -92,10 +100,9 @@ async function acceptCompletion(s: Connected, doc: Timesheet, row: Row): Promise
 }
 
 export async function setSharedTimerEnabled(enabled: boolean, api: Transport = transport) {
-  const initial = connected(store.get());
-  if (requestInProgress || initial.timer) throw new Error('Bitte zuerst die laufende Timer-Aktion abschließen.');
-  requestInProgress = true;
-  try {
+  await exclusive(async () => {
+    const initial = connected(store.get());
+    if (initial.timer) throw new Error('Bitte zuerst die laufende Timer-Aktion abschließen.');
     if (enabled) await findActive(initial, api);
     const scope = scopeOf(initial);
     await store.update(s => {
@@ -103,16 +110,16 @@ export async function setSharedTimerEnabled(enabled: boolean, api: Transport = t
       const scopes = s.sharedTimerScopes.filter(value => value !== scope);
       return { ...s, sharedTimerScopes: enabled ? [...scopes, scope] : scopes };
     });
-  } finally { requestInProgress = false; }
+  });
   if (enabled) await refreshSharedTimer(api);
 }
 
 export async function refreshSharedTimer(api: Transport = transport) {
-  const state = store.get();
-  if (requestInProgress || !sharedTimerEnabled(state) || (state.timer && !state.timer.shared)) return;
-  const s = connected(state);
-  requestInProgress = true;
-  try {
+  if (waiting) return;
+  await exclusive(async () => {
+    const state = store.get();
+    if (!sharedTimerEnabled(state) || (state.timer && !state.timer.shared)) return;
+    const s = connected(state);
     const saved = s.timer?.shared;
     const active = await findActive(s, api);
     if (saved && saved.name !== active?.doc.name) {
@@ -132,14 +139,12 @@ export async function refreshSharedTimer(api: Transport = transport) {
       }
     }
     if (active) await adoptActive(s, active.doc, active.row);
-  } finally { requestInProgress = false; }
+  });
 }
 
 export async function startSharedTimer(fields: Fields, api: Transport = transport): Promise<void> {
-  if (requestInProgress) throw new Error('Der ERPNext-Timer wird gerade abgeglichen. Bitte kurz warten.');
-  const s = connected(store.get());
-  requestInProgress = true;
-  try {
+  await exclusive(async () => {
+    const s = connected(store.get());
     let active = await findActive(s, api);
     if (!active) {
       const start = toServerTime(Date.now(), s.timezone);
@@ -167,16 +172,14 @@ export async function startSharedTimer(fields: Fields, api: Transport = transpor
     }
     if (!active) throw new Error('ERPNext hat keinen laufenden Timer bestätigt. Bitte erneut abgleichen.');
     await adoptActive(s, active.doc, active.row);
-  } finally { requestInProgress = false; }
+  });
 }
 
 export async function stopSharedTimer(api: Transport = transport): Promise<void> {
-  if (requestInProgress) throw new Error('Der ERPNext-Timer wird gerade abgeglichen. Bitte kurz warten.');
-  const s = connected(store.get());
-  const timer = s.timer?.shared;
-  if (!timer) throw new Error('Es läuft kein gemeinsamer Timer.');
-  requestInProgress = true;
-  try {
+  await exclusive(async () => {
+    const s = connected(store.get());
+    const timer = s.timer?.shared;
+    if (!timer) throw new Error('Es läuft kein gemeinsamer Timer.');
     let doc = await getDoc(s.connection, timer.name, api);
     assertOwner(s, doc);
     let row = doc.time_logs.find(candidate => candidate.name === timer.row);
@@ -200,5 +203,73 @@ export async function stopSharedTimer(api: Transport = transport): Promise<void>
     }
     if (!row || doc.docstatus === 2) throw new Error('Der Timer konnte nicht als Zeit übernommen werden.');
     await acceptCompletion(s, doc, row);
-  } finally { requestInProgress = false; }
+  });
+}
+
+async function loadOpen(s: Connected, api: Transport): Promise<Active> {
+  const timer = s.timer?.shared;
+  if (!timer) throw new Error('Es läuft kein gemeinsamer Timer.');
+  const doc = await getDoc(s.connection, timer.name, api);
+  assertOwner(s, doc);
+  const row = doc.time_logs.find(candidate => candidate.name === timer.row);
+  if (!row || !openTimerRow(doc, row)) throw new Error('Der Timer wurde inzwischen auf einem anderen Gerät oder in ERPNext beendet.');
+  return { doc, row };
+}
+
+/** Changes only the given fields of the open row, so edits from other devices stay. */
+export function editSharedTimer(patch: Partial<Fields> & { start?: number }, api: Transport = transport): Promise<void> {
+  const shown = store.update(s => s.timer?.shared ? { ...s, timer: { ...s.timer, ...patch } } : s);
+  return exclusive(async () => {
+    await shown;
+    const s = connected(store.get());
+    try {
+      for (let attempt = 1; ; attempt++) {
+        const { doc, row } = await loadOpen(s, api);
+        if ('project' in patch) row.project = patch.project;
+        if ('task' in patch) row.task = patch.task || null;
+        if ('description' in patch) row.description = patch.description;
+        if (patch.activity !== undefined && patch.activity !== row.activity_type) {
+          row.activity_type = patch.activity;
+          // Let ERPNext recalculate rates for the new activity.
+          delete row.billing_rate;
+          delete row.costing_rate;
+        }
+        if (patch.start !== undefined) {
+          row.from_time = toServerTime(patch.start, s.timezone);
+          fromServerTime(row.from_time, s.timezone);
+        }
+        try {
+          const saved = await api<Timesheet>(s.connection, 'POST', 'api/method/frappe.client.save', { doc });
+          const updated = saved.time_logs.find(candidate => candidate.name === row.name);
+          // A later edit already shows its own values and takes over the server state itself.
+          if (updated && waiting === 1) await adoptActive(s, saved, updated);
+          return;
+        } catch (error) {
+          if (!lostRace(error) || attempt === 4) throw error;
+        }
+      }
+    } catch (error) {
+      // Show the real state again instead of the rejected change.
+      const current = await loadOpen(s, api).catch(() => null);
+      if (current) await adoptActive(s, current.doc, current.row);
+      throw error;
+    }
+  });
+}
+
+export function discardSharedTimer(api: Transport = transport): Promise<void> {
+  return exclusive(async () => {
+    const s = connected(store.get());
+    const { doc } = await loadOpen(s, api);
+    // Saving first fails if the timer was stopped meanwhile, so no finished time is deleted.
+    const released = await api<Timesheet>(s.connection, 'POST', 'api/method/frappe.client.save', { doc: { ...doc, note: '' } });
+    try { await api(s.connection, 'DELETE', `api/resource/Timesheet/${encodeURIComponent(doc.name)}`, {}); }
+    catch (error) {
+      if (!isGone(error)) {
+        await api(s.connection, 'POST', 'api/method/frappe.client.save', { doc: { ...released, note: doc.note } }).catch(() => {});
+        throw error;
+      }
+    }
+    await store.update(current => current.timer?.shared?.name === doc.name ? { ...current, timer: null } : current);
+  });
 }

@@ -2,7 +2,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { bootstrap, isSyncing, syncWorkspace } from './erp';
 import { CLOCK_TOLERANCE, editable, entriesOf, sharedTimerEnabled, initialState, localActivities, localProjects, scopeOf, validateEntry, type AppState, type Entry, type Fields } from './model';
 import { native, store } from './store';
-import { startSharedTimer, stopSharedTimer } from './sharedTimer';
+import { discardSharedTimer, editSharedTimer, startSharedTimer, stopSharedTimer } from './sharedTimer';
 
 export type Times = { start: number; end: number };
 const second = (ms: number) => Math.floor(ms / 1000) * 1000;
@@ -36,7 +36,10 @@ export function toggleProjectFavorite(project: string) {
   });
 }
 
-export function setFields(patch: Partial<Fields>) {
+export function setFields(patch: Partial<Fields>): Promise<unknown> {
+  const { timer } = store.get();
+  // Queue right away, so a stop that follows cannot overtake the change.
+  if (timer?.shared) return editSharedTimer('project' in patch && patch.project !== timer.project ? { task: undefined, ...patch } : patch);
   return store.update(s => {
     if (s.timer?.shared) return s;
     const current = s.timer ?? s.draft;
@@ -88,19 +91,26 @@ export async function stopTimer(override?: Fields & Times, next?: Fields) {
   });
 }
 /** Moves the start so that the running timer shows the given duration now. */
-export function setTimerDuration(ms: number) {
+export async function setTimerDuration(ms: number): Promise<unknown> {
+  const { timer } = store.get();
+  if (timer?.shared) {
+    const end = second(Date.now());
+    validateEntry({ ...timer, start: end - ms, end }, entriesOf(store.get()));
+    return editSharedTimer({ start: end - ms });
+  }
   return store.update(s => {
     if (!s.timer) throw new Error('Es läuft kein Timer.');
-    if (s.timer.shared) throw new Error('Die Laufzeit eines gemeinsamen Timers kann hier nicht geändert werden.');
+    if (s.timer.shared) throw new Error('Der Timer hat sich geändert. Bitte erneut versuchen.');
     const end = second(Date.now());
     const timer = { ...s.timer, start: end - ms };
     validateEntry({ ...timer, end }, entriesOf(s));
     return { ...s, timer };
   });
 }
-export function discardTimer() {
-  return store.update(s => {
-    if (s.timer?.shared) throw new Error('Einen gemeinsamen Timer bitte in Tockery oder ERPNext abschließen.');
+export async function discardTimer() {
+  if (store.get().timer?.shared) return discardSharedTimer();
+  await store.update(s => {
+    if (s.timer?.shared) throw new Error('Der Timer hat sich geändert. Bitte erneut versuchen.');
     return { ...s, timer: null };
   });
 }
