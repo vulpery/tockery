@@ -127,3 +127,29 @@ test('skipping the welcome screen persists', async () => {
   await store.load();
   expect(store.get().onboarded).toBe(true);
 });
+
+test('switches from the running timer to another activity without a gap or overlap', async () => {
+  await reset({ projects: [{ id: 'P1', name: 'Eins', customer: '' }, { id: 'P2', name: 'Zwei', customer: '' }] });
+  await startTimer(fields);
+  await stopTimer(undefined, { ...fields, project: 'P2', description: 'Weiter' });
+  const { entries, timer, recentProjects } = store.get();
+  expect(entries).toMatchObject([fields]);
+  expect(timer).toMatchObject({ project: 'P2', description: 'Weiter', start: entries[0].end });
+  expect(recentProjects).toEqual(['P2', 'P1']);
+});
+test('keeps the running timer when the switch is not possible', async () => {
+  await saveEntry(fields, { start: base, end: base + hour });
+  await store.update(s => ({ ...s, timer: { ...fields, start: base, scope: 'local' } }));
+  await expect(stopTimer(undefined, fields)).rejects.toThrow('überschneidet');
+  await expect(stopTimer(undefined, { ...fields, project: 'weg' })).rejects.toThrow('verfügbares Projekt');
+  expect(store.get().timer?.start).toBe(base);
+  expect(store.get().entries).toHaveLength(1);
+});
+test('stopping and starting within one second does not overlap', async () => {
+  await startTimer(fields);
+  await stopTimer();
+  await startTimer(fields);
+  await stopTimer(undefined, fields);
+  await stopTimer();
+  expect(store.get().entries).toHaveLength(3);
+});

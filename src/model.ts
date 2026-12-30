@@ -88,10 +88,12 @@ export function shiftDay(key: string, delta: number): string {
 export function dateInput(ms: number): string {
   const d = new Date(ms); return `${dayKey(d)}T${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}:${String(d.getSeconds()).padStart(2, '0')}`;
 }
+/** Entries under one second are rounded up, so quick timer changes may end slightly in the future. */
+export const CLOCK_TOLERANCE = 5000;
 export function validateEntry(entry: Pick<Entry, 'project' | 'activity' | 'start' | 'end'>, entries: Entry[], exclude?: string): void {
   if (!entry.project || !entry.activity) throw new Error('Bitte Projekt und Tätigkeit auswählen.');
   if (!Number.isFinite(entry.start) || !Number.isFinite(entry.end) || entry.end <= entry.start) throw new Error('Das Ende muss nach dem Beginn liegen.');
-  if (entry.end > Date.now() + 1000) throw new Error('Zeiten dürfen nicht in der Zukunft liegen.');
+  if (entry.end > Date.now() + CLOCK_TOLERANCE) throw new Error('Zeiten dürfen nicht in der Zukunft liegen.');
   if (entries.some(e => e.id !== exclude && e.status !== 'deleting' && e.remote?.docstatus !== 2 && e.start < entry.end && e.end > entry.start)) throw new Error('Dieser Zeitraum überschneidet sich mit einem vorhandenen Eintrag.');
 }
 export function editable(e: Entry, user?: string): boolean {
