@@ -5,6 +5,7 @@ import { useState } from 'react';
 import type { ViewProps } from '../App';
 import { EntryList } from '../components/EntryList';
 import { dayKey, duration, entriesOf, shiftDay, type Entry } from '../model';
+import { billed } from '../timesheets';
 
 export function Entries(props: ViewProps & { now: number }) {
   const { state, edit, now } = props;
@@ -29,7 +30,7 @@ export function Entries(props: ViewProps & { now: number }) {
       <Input className="ml-auto w-56 max-sm:w-0 max-sm:min-w-28 max-sm:flex-1" type="search" aria-label="Einträge durchsuchen" placeholder="Suchen" value={query} onChange={e => setQuery(e.target.value)} />
       <Button variant="outline" onClick={() => edit({ kind: 'new', day: today })}><Plus size={16} />Nachtragen</Button></header>
     {[...days].slice(0, limit).map(([day, entries]) => <section key={day} className="day">
-      <h2>{title(day)}<span>{duration(entries.reduce((sum, e) => sum + e.end - e.start, 0))}</span></h2>
+      <h2>{title(day)}<span>{duration(billed(entries))}</span></h2>
       <EntryList {...props} entries={entries} /></section>)}
     {!days.size && <p className="empty">{needle ? 'Keine Einträge passen zur Suche.' : state.timer ? 'Der laufende Timer erscheint hier, sobald du ihn stoppst.' : 'Noch keine Zeiteinträge. Starte den Timer oder trage eine Zeit nach.'}</p>}
     {days.size > limit && <Button variant="outline" onClick={() => setLimit(limit + 14)}>Ältere Tage anzeigen</Button>}
