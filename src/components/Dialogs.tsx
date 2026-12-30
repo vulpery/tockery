@@ -19,7 +19,7 @@ function Modal({ title, onClose, children }: { title: string; onClose: () => voi
   </Dialog>;
 }
 
-export type FormRequest = { kind: 'new'; day: string } | { kind: 'edit'; entry: Entry } | { kind: 'timer'; fields: Fields; times: Times; reason: string };
+export type FormRequest = { kind: 'new'; day: string } | { kind: 'edit'; entry: Entry } | { kind: 'timer'; fields: Fields; times: Times; reason: string; next?: Fields };
 
 const clock = (ms: number) => dateInput(ms).slice(11, 16);
 /** Combine the inputs; untouched values keep their seconds, an earlier end means the next day. */
@@ -52,7 +52,7 @@ export function EntryDialog({ state, request, onClose, onSaved }: { state: AppSt
     try {
       const times = resolveTimes(date, from, to, original);
       const clean = { ...fields, description: fields.description.trim() };
-      if (request.kind === 'timer') await stopTimer({ ...clean, ...times });
+      if (request.kind === 'timer') await stopTimer({ ...clean, ...times }, request.next);
       else await saveEntry(clean, times, request.kind === 'edit' ? request.entry.id : undefined);
       onSaved();
     } catch (err) { setError(errorText(err)); setBusy(false); }
@@ -75,7 +75,7 @@ export function EntryDialog({ state, request, onClose, onSaved }: { state: AppSt
       <div><Label htmlFor="f-to">Bis</Label><Input id="f-to" type="time" required placeholder="HH:MM" value={to} onChange={e => setTo(e.target.value)} /></div>
     </div>
     {error && <Alert variant="destructive" className="my-3"><AlertDescription>{error}</AlertDescription></Alert>}
-    <footer><span className="muted">{length && `Dauer ${length}`}</span><Button variant="outline" type="button" onClick={onClose}>Abbrechen</Button><Button variant="default" disabled={busy}>Speichern</Button></footer>
+    <footer><span className="muted">{length && `Dauer ${length}`}</span><Button variant="outline" type="button" onClick={onClose}>Abbrechen</Button><Button variant="default" disabled={busy}>{request.kind === 'timer' && request.next ? 'Speichern und wechseln' : 'Speichern'}</Button></footer>
   </form></Modal>;
 }
 

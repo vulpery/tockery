@@ -224,3 +224,5 @@ output .duration-field { width: 4.2em; height: 52px; font: inherit; letter-spaci
   nav .connection button[data-slot="button"] { font-size: 13px; font-weight: 500; color: #c0c6d1; }
 }
 @media (prefers-reduced-motion: reduce) { .nav-tabs svg { transition: none; } }
+/* Unlayered so touch targets win over the button utilities. */
+@media (pointer: coarse) { .entries .tools button[data-slot="button"] { width: 44px; height: 44px; } }

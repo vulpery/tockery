@@ -156,3 +156,17 @@ test('uses the bottom navigation and keeps the tracker inside a phone viewport',
   expect(tabs?.y).toBeGreaterThan(650);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(360);
 });
+
+test('switches to an earlier entry while the timer runs', async ({ page }) => {
+  await open(page);
+  await page.getByRole('combobox', { name: 'Projekt', exact: true }).click();
+  await page.getByRole('option', { name: /Tockery/ }).click();
+  const start = async (text: string) => { await page.getByLabel('Beschreibung').fill(text); await page.getByRole('button', { name: 'Starten' }).click(); };
+  await start('Erstes');
+  await page.getByRole('button', { name: 'Stoppen' }).click();
+  await start('Zweites');
+  await page.getByRole('button', { name: 'Erstes fortsetzen' }).click();
+  await expect(page.getByText('Zweites', { exact: true })).toBeVisible();
+  await expect(page.getByLabel('Beschreibung')).toHaveValue('Erstes');
+  await expect(page.getByRole('button', { name: 'Stoppen' })).toBeVisible();
+});
