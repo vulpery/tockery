@@ -26,7 +26,7 @@ async function connect(page: Page, extra: Record<string, unknown> = {}, shared =
     };
     Object.assign(window, { isTauri: true, __TAURI_EVENT_PLUGIN_INTERNALS__: { unregisterListener() {} }, __TAURI_INTERNALS__: {
       metadata: { currentWindow: { label: 'main' }, currentWebview: { label: 'main' } }, transformCallback: () => 1,
-      invoke: async (command: string, args: any) => command === 'load_state' ? state : command === 'erp_request' ? { message: erp(args) } : command === 'set_shortcut' && args.shortcut === taken ? Promise.reject('Das Tastenkürzel ist schon belegt.') : null,
+      invoke: async (command: string, args: any) => command === 'load_state' ? state : command === 'autostart' ? args.enabled ?? false : command === 'erp_request' ? { message: erp(args) } : command === 'set_shortcut' && args.shortcut === taken ? Promise.reject('Das Tastenkürzel ist schon belegt.') : null,
     } });
   }, { docs, state });
 }
@@ -109,4 +109,14 @@ test('records, rejects and removes the global shortcut', async ({ page }) => {
   await expect(page.getByRole('alert')).toHaveCount(0);
   await page.getByRole('button', { name: 'Entfernen' }).click();
   await expect(field).toHaveText('Tastenkürzel festlegen');
+});
+
+test('switches the launch at login', async ({ page }) => {
+  await connect(page);
+  await page.goto('/');
+  await page.getByRole('navigation').getByRole('button', { name: 'Einstellungen' }).click();
+  const autostart = page.getByLabel('Tockery beim Anmelden starten');
+  await expect(autostart).not.toBeChecked();
+  await autostart.check();
+  await autostart.uncheck();
 });
