@@ -6,12 +6,12 @@ const stamp = (day: number, hour: number) => `2026-12-${String(day).padStart(2, 
 
 const row = (name: string, day: number, hour: number, description: string) => ({ name, project: 'PROJ-1', activity_type: 'Entwicklung', description, from_time: stamp(day, hour), to_time: stamp(day, hour + 2) });
 /** Runs the app against an in-memory ERPNext behind the Tauri bridge. */
-async function connect(page: Page, extra: Record<string, unknown> = {}) {
+async function connect(page: Page, extra: Record<string, unknown> = {}, shared = false) {
   const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
   const docs = { 'TS-1': { name: 'TS-1', modified: '1', docstatus: 0, owner: user, employee: 'EMP-1', note: 'TockeryMonth:2026-12|PROJ-1', time_logs: [row('a', 1, 9, 'Konzept'), row('b', 2, 9, 'Umsetzung')] }, ...extra };
   const state = { version: 1, connection: { server: 'https://erp.example.test', clientId: 'x' }, profile: { user, employee: 'EMP-1', name: 'Anna', company: 'Vulpery' },
     projects: [{ id: 'PROJ-1', name: 'Webseite', customer: 'Kunde' }], activities: ['Entwicklung'], entries: [], timer: null, draft: { project: '', activity: 'Entwicklung', description: '' },
-    recentProjects: [], theme: 'light', timezone, lastSync: null, onboarded: true };
+    recentProjects: [], theme: 'light', timezone, lastSync: null, onboarded: true, sharedTimerScopes: shared ? [`https://erp.example.test|${user}`] : [] };
   await page.addInitScript(({ docs, state }) => {
     const server = docs as Record<string, any>;
     const erp = ({ path, payload }: any) => {
@@ -19,6 +19,8 @@ async function connect(page: Page, extra: Record<string, unknown> = {}) {
       if (path.endsWith('get_list')) return Object.values(server).map(d => ({ name: d.name, note: d.note }));
       if (path.endsWith('client.get')) return structuredClone(server[payload.name]);
       if (path.endsWith('client.submit')) { Object.assign(server[payload.doc.name], { docstatus: 1, modified: '2' }); return server[payload.doc.name]; }
+      if (path.endsWith('client.save')) return structuredClone(server[payload.doc.name] = payload.doc);
+      if (path.startsWith('api/resource/Timesheet/')) { delete server[path.split('/').pop()]; return 'ok'; }
       throw `Unexpected ${path}`;
     };
     Object.assign(window, { isTauri: true, __TAURI_EVENT_PLUGIN_INTERNALS__: { unregisterListener() {} }, __TAURI_INTERNALS__: {
@@ -66,4 +68,25 @@ test('leaves cancelled entries out of the day total', async ({ page }) => {
   await page.goto('/');
   await expect(page.getByText('Storniertes', { exact: true })).toBeVisible();
   await expect(page.locator('.day h2').first()).toContainText('02:00');
+});
+
+test('edits and discards a shared timer on a phone', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 740 });
+  await page.clock.setFixedTime(new Date(time(22, 16)));
+  await connect(page, { 'TS-9': { name: 'TS-9', modified: '1', docstatus: 0, owner: user, employee: 'EMP-1', note: 'TockeryTimer:1', time_logs: [{ ...row('t', 22, 14, 'Vom Desktop'), to_time: null }] } }, true);
+  await page.goto('/');
+  const description = page.getByPlaceholder('Woran arbeitest du?');
+  await expect(description).toHaveValue('Vom Desktop');
+  await expect(page.getByLabel('Laufzeit')).toHaveText('02:00:00');
+  await description.fill('Am Handy ergänzt');
+  await page.getByLabel('Laufzeit').getByRole('button').click();
+  await page.getByRole('textbox', { name: 'Dauer', exact: true }).fill('1:30');
+  await page.keyboard.press('Enter');
+  await expect(page.getByLabel('Laufzeit')).toHaveText('01:30:00');
+  await expect(description).toHaveValue('Am Handy ergänzt');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(360);
+  await page.getByRole('button', { name: 'Verwerfen' }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Verwerfen' }).click();
+  await expect(page.getByRole('button', { name: 'Starten' })).toBeVisible();
+  await expect(page.getByRole('alert')).toHaveCount(0);
 });

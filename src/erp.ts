@@ -89,7 +89,7 @@ async function replaceFromDoc(entry: Entry, doc: Timesheet, timezone: string, ro
 }
 type Context = { connection: Connection; profile: Profile; timezone: string; api: Transport };
 export const isGone = (error: unknown) => /ERPNext HTTP 404|DoesNotExistError/.test(String(error));
-const lostRace = (error: unknown) => /TimestampMismatchError/.test(String(error));
+export const lostRace = (error: unknown) => /TimestampMismatchError/.test(String(error));
 
 /** Repeats a read-modify-write cycle when another device saved the same timesheet in between. */
 async function withRetry<T>(run: () => Promise<T>): Promise<T> {

@@ -86,7 +86,7 @@ Mit aktivem ERPNext-Workflow bietet Tockery die dort erlaubten Aktionen an, sons
 
 ## Gemeinsamer ERPNext-Timer
 
-Tockery kann einen laufenden Timer als offene Timesheet-Zeile speichern. Andere angemeldete Geräte lesen den gleichen Entwurf beim Öffnen, bei Rückkehr zur App und etwa alle 15 Sekunden. Du kannst dieselbe Zeile in Tockery oder im ERPNext-Formular über **Resume Timer → Complete** beenden. Voraussetzung ist eine Online-Verbindung beim Starten und Stoppen.
+Tockery kann einen laufenden Timer als offene Timesheet-Zeile speichern. Andere angemeldete Geräte lesen den gleichen Entwurf beim Öffnen, bei Rückkehr zur App und etwa alle 15 Sekunden. Du kannst dieselbe Zeile in Tockery oder im ERPNext-Formular über **Resume Timer → Complete** beenden. Beschreibung, Projekt, Tätigkeit, Aufgabe und Laufzeit lassen sich währenddessen auf jedem Gerät ändern. Beim Verwerfen löscht Tockery den Entwurf in ERPNext, dafür braucht der Benutzer das Recht **Delete** auf Timesheet. Starten, Ändern, Stoppen und Verwerfen erfordern eine Online-Verbindung.
 
 Auf den Geräten unter **Einstellungen → Laufenden Timer auf anderen Geräten anzeigen** aktivieren. Bereits laufende lokale Timer werden zuerst lokal abgeschlossen. In ERPNext ist keine Einrichtung nötig.
 
