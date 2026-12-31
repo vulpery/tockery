@@ -89,7 +89,9 @@ h2 { font-size: 17px; letter-spacing: -.02em; }
 .app > nav .connection { margin-top: auto; padding-top: 12px; border-top: 1px solid var(--line); }
 .app > nav .mini { margin-left: auto; color: var(--logo-orange); font-variant-numeric: tabular-nums; }
 main { width: 100%; max-width: 1160px; margin: 0 auto; padding: 39px 34px 48px; }
-.timer { --surface: #21304a; color-scheme: dark; color: var(--text); background: var(--logo-navy); padding: 24px 26px 20px; margin-bottom: 34px; border-radius: 16px; border: 1px solid var(--line); }
+/* Always dark. Explicit values, because the build rewrites light-dark() so that inherited colors ignore color-scheme here. */
+.timer, .mini-tracker { --surface: #21304a; --text: var(--logo-cream); --muted: #c0c6d1; --line: #34425a; --control-border: #74829a; --soft: #26354d; --accent: #ffae72; --danger: #ff9a9d; --green: #8edbc0; color-scheme: dark; }
+.timer { color: var(--text); background: var(--logo-navy); padding: 24px 26px 20px; margin-bottom: 34px; border-radius: 16px; border: 1px solid var(--line); }
 .timer-head { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 24px; }
 .timer-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); align-items: start; gap: 10px; margin-top: 16px; }
 .timer-task { min-width: 0; }
@@ -122,7 +124,7 @@ output { color: var(--muted); font-size: clamp(34px, 4vw, 46px); font-weight: 65
 .own-titlebar .app { height: 100vh; min-height: 0; }
 .own-titlebar .app > main { height: calc(100vh - 36px); max-width: none; margin: 36px 0 0; padding-top: 10px; padding-inline: max(34px, calc((100% - 1092px) / 2)); overflow-y: auto; }
 .own-titlebar .app > nav { padding-top: 34px; }
-.mini-tracker { color-scheme: dark; display: flex; align-items: center; gap: 12px; height: 100vh; max-width: none; margin: 0; padding: 0 8px 0 12px; overflow: hidden; color: var(--text); background: var(--logo-navy); border: 1px solid #34425a; user-select: none; cursor: default; }
+.mini-tracker { display: flex; align-items: center; gap: 12px; height: 100vh; max-width: none; margin: 0; padding: 0 8px 0 12px; overflow: hidden; color: var(--text); background: var(--logo-navy); border: 1px solid #34425a; user-select: none; cursor: default; }
 .mini-tracker button { display: grid; place-items: center; padding: 0; border: 0; border-radius: 6px; cursor: pointer; }
 .mini-tracker button:focus-visible { outline: 2px solid var(--logo-cream); outline-offset: 1px; }
 .mini-tracker .mini-go { flex: 0 0 44px; height: 44px; border-radius: 12px; color: var(--logo-navy); background: var(--primary); }
