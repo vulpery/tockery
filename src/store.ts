@@ -4,6 +4,8 @@ import { initialState, stateSchema, type AppState } from './model';
 export const native = isTauri();
 /** iPads identify as a Mac but have a touch screen. */
 export const desktop = native && !/Android|iPhone|iPad/.test(navigator.userAgent) && !(/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+/** Windows has no native title bar, see desktop.rs. */
+export const ownTitlebar = desktop && /Windows/.test(navigator.userAgent);
 const KEY = 'tockery.workspace.v1';
 let state: AppState = initialState();
 const listeners = new Set<() => void>();

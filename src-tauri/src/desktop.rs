@@ -230,6 +230,11 @@ pub fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
             }
         });
     // Without a tray, keep normal close behavior so the app stays accessible.
+    // The frontend draws the title bar on Windows.
+    #[cfg(windows)]
+    if let Some(window) = app.get_webview_window("main") {
+        window.set_decorations(false)?;
+    }
     let has_tray = tray.build(app).is_ok();
     if !has_tray || !std::env::args().any(|arg| arg == HIDDEN) {
         show_main(app.handle());

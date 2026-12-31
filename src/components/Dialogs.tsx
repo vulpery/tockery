@@ -15,6 +15,7 @@ import { TimeField } from './TimeField';
 function Modal({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
   return <Dialog open onOpenChange={open => { if (!open) onClose(); }}>
     <DialogContent showCloseButton={false} aria-describedby={undefined} className="tockery-dialog"
+      onInteractOutside={e => { if ((e.target as HTMLElement).closest('.titlebar')) e.preventDefault(); }}
       onEscapeKeyDown={e => { if ((e.target as HTMLElement).getAttribute('aria-controls') && (e.target as HTMLElement).ariaAutoComplete) e.preventDefault(); }}>
       <DialogTitle>{title}</DialogTitle>{children}
     </DialogContent>
