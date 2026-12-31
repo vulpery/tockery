@@ -1,3 +1,4 @@
+import { locale, t } from './i18n';
 import { invoke } from '@tauri-apps/api/core';
 import { dateInput, dayKey, projectColor, type AppState } from './model';
 
@@ -6,12 +7,12 @@ export type TimerNotice = { title: string; text: string; since: string; start: n
 export function timerNotice(s: AppState, now = Date.now()): TimerNotice | null {
   const { timer } = s;
   if (!timer) return null;
-  const project = s.projects.find(p => p.id === timer.project)?.name || timer.project || 'Ohne Projekt';
+  const project = s.projects.find(p => p.id === timer.project)?.name || timer.project || t('Ohne Projekt');
   const time = dateInput(timer.start).slice(11, 16);
   return {
     title: timer.description || project,
     text: [timer.description && project, timer.activity, timer.task].filter(Boolean).join(' · '),
-    since: dayKey(timer.start) === dayKey(now) ? `seit ${time}` : `seit ${new Date(timer.start).toLocaleDateString('de-DE')}, ${time}`,
+    since: t('seit {time}', { time: dayKey(timer.start) === dayKey(now) ? time : `${new Date(timer.start).toLocaleDateString(locale())}, ${time}` }),
     start: timer.start,
     color: projectColor(timer.project),
   };

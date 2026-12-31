@@ -1,3 +1,4 @@
+import { t } from './i18n';
 import { z } from 'zod';
 
 const connectionSchema = z.union([
@@ -29,7 +30,7 @@ export const stateSchema = z.object({
   workflowStart: z.record(z.string(), z.string()).default({}),
   draft: fieldsSchema, recentProjects: z.array(z.string()),
   favoriteProjects: z.record(z.string(), z.array(z.string())).default({}),
-  theme: z.enum(['light', 'dark', 'system']), timezone: z.string(), lastSync: z.number().nullable(),
+  theme: z.enum(['light', 'dark', 'system']), language: z.enum(['system', 'de', 'en']).default('system'), timezone: z.string(), lastSync: z.number().nullable(),
   onboarded: z.boolean().default(false),
   /** Global shortcut that toggles the timer, desktop only. */
   shortcut: z.string().nullable().default(null),
@@ -48,12 +49,12 @@ export type Profile = z.infer<typeof profileSchema>;
 export type Project = z.infer<typeof projectSchema>;
 export type Fields = z.infer<typeof fieldsSchema>;
 export type Entry = z.infer<typeof entrySchema>;
-export const localProjects: Project[] = [{ id: 'local-tockery', name: 'Tockery', customer: '' }, { id: 'local-intern', name: 'Internes', customer: '' }];
-export const localActivities = ['Entwicklung', 'Konzeption', 'Besprechung', 'Organisation'];
+export const localProjects = (): Project[] => [{ id: 'local-tockery', name: 'Tockery', customer: '' }, { id: 'local-intern', name: t('Internes'), customer: '' }];
+export const localActivities = () => ['Entwicklung', 'Konzeption', 'Besprechung', 'Organisation'].map(name => t(name));
 export function initialState(): AppState {
-  return { version: 1, browserClients: {}, connection: null, profile: null, projects: localProjects, activities: localActivities,
-    entries: [], timer: null, sharedTimerScopes: [], workflowStart: {}, draft: { project: '', activity: 'Entwicklung', description: '' }, recentProjects: [], favoriteProjects: {},
-    theme: 'light', timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'Europe/Berlin', lastSync: null, onboarded: false, shortcut: null, windowShortcut: null, mini: { open: false } };
+  return { version: 1, browserClients: {}, connection: null, profile: null, projects: localProjects(), activities: localActivities(),
+    entries: [], timer: null, sharedTimerScopes: [], workflowStart: {}, draft: { project: '', activity: localActivities()[0], description: '' }, recentProjects: [], favoriteProjects: {},
+    theme: 'light', language: 'system', timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'Europe/Berlin', lastSync: null, onboarded: false, shortcut: null, windowShortcut: null, mini: { open: false } };
 }
 export function scopeOf(s: AppState): string { return s.connection && s.profile ? `${s.connection.server}|${s.profile.user}` : 'local'; }
 export function entriesOf(s: AppState): Entry[] { return s.entries.filter(e => e.scope === scopeOf(s) && e.status !== 'deleting'); }

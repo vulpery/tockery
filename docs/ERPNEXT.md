@@ -1,6 +1,6 @@
 # ERPNext setup and sync behavior
 
-Tockery uses the standard fields of ERPNext. Custom fields and server scripts are not needed. German labels in this document are the ones shown in the app.
+Tockery uses the standard fields of ERPNext. Custom fields and server scripts are not needed.
 
 ## Allow the sign-in
 
@@ -48,7 +48,7 @@ Tockery syncs after changes, on start and at regular intervals. It loads the acc
 
 **Billing:** Tockery keeps the billing defaults of ERPNext, where new time rows are not billable by default. Mark them in ERPNext or through your existing server-side rules. ERPNext determines billing and costing rates.
 
-**Interrupted uploads:** On the next sync, Tockery looks for your own row with the same start, end, project and activity. If the state on the server remains unclear, the entry is shown as **Unklar** (unclear).
+**Interrupted uploads:** On the next sync, Tockery looks for your own row with the same start, end, project and activity. If the state on the server remains unclear, the entry is shown as **Unclear**.
 
 **Concurrent changes:** ERPNext checks the modification time when saving. Before deleting a whole timesheet, Tockery checks it right before the request. ERPNext can still change the draft between these two calls, because the standard DELETE has no conditional variant.
 
@@ -72,7 +72,7 @@ With an active ERPNext workflow, Tockery offers the actions allowed there. Other
 
 ## Shared timer
 
-Tockery can store a running timer as an open timesheet row. Enable **Einstellungen → Laufenden Timer auf anderen Geräten anzeigen** on each device. Other devices read the draft when the app opens or returns to the foreground, and about every 15 seconds.
+Tockery can store a running timer as an open timesheet row. Enable **Settings → Show the running timer on other devices** on each device. Other devices read the draft when the app opens or returns to the foreground, and about every 15 seconds.
 
 - Stop the row in Tockery or in the ERPNext form through **Resume Timer → Complete**.
 - Description, project, activity, task and duration can be changed on any device while the timer runs.

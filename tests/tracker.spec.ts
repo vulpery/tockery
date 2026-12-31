@@ -251,3 +251,31 @@ test('picks the day from the calendar and types or picks times', async ({ page }
   await expect(page.getByRole('heading', { name: /17\. Dezember/ })).toBeVisible();
   await expect(page.locator('.entries .range')).toHaveText('09:35 – 11:15');
 });
+
+test.describe('in English', () => {
+  test.use({ locale: 'en-US' });
+  test('follows the browser language and switches to German in the settings', async ({ page }) => {
+    await page.clock.setFixedTime(new Date(2026, 11, 22, 16, 0));
+    await page.goto('/');
+    await expect(page.getByRole('heading', { name: 'Welcome to Tockery' })).toBeVisible();
+    await page.getByRole('button', { name: 'Continue without signing in' }).click();
+    await page.getByRole('button', { name: 'Add entry' }).click();
+    const dialog = page.getByRole('dialog');
+    await dialog.getByRole('combobox', { name: 'Project', exact: true }).click();
+    await page.getByRole('option', { name: 'Internal' }).click();
+    await dialog.getByLabel('From', { exact: true }).fill('14:00');
+    await dialog.getByLabel('To', { exact: true }).fill('14:00');
+    await dialog.getByRole('button', { name: 'Save' }).click();
+    await expect(dialog.getByRole('alert')).toHaveText('The end must be after the start.');
+    await dialog.getByLabel('To', { exact: true }).fill('15:00');
+    await dialog.getByRole('button', { name: 'Save' }).click();
+    await expect(page.getByRole('heading', { name: 'Today, Tuesday, December 22' })).toBeVisible();
+    await expect(page.locator('html')).toHaveAttribute('lang', 'en');
+    await page.getByRole('button', { name: 'Settings' }).click();
+    await page.getByLabel('Language').click();
+    await page.getByRole('option', { name: 'Deutsch' }).click();
+    await expect(page.getByRole('heading', { name: 'Einstellungen' })).toBeVisible();
+    await page.reload();
+    await expect(page.getByRole('button', { name: 'Auswertung' })).toBeVisible();
+  });
+});

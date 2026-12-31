@@ -1,3 +1,4 @@
+import { t } from './i18n';
 import { invoke } from '@tauri-apps/api/core';
 import type { AppState } from './model';
 import { store } from './store';
@@ -15,7 +16,7 @@ export function readShortcut(e: Keys, isMac = mac()): string | null {
   return [e.ctrlKey && 'Control', e.altKey && 'Alt', e.shiftKey && 'Shift', e.metaKey && 'Super', code].filter(Boolean).join('+');
 }
 export function shortcutLabel(shortcut: string, isMac = mac()): string {
-  return shortcut.split('+').map(part => part === 'Super' ? (isMac ? 'Cmd' : 'Win') : names[part] ?? part.replace(/^(Key|Digit)/, '').replace('Numpad', 'Num ')).join(' + ');
+  return shortcut.split('+').map(part => part === 'Super' ? (isMac ? 'Cmd' : 'Win') : part in names ? t(names[part]) : part.replace(/^(Key|Digit)/, '').replace('Numpad', 'Num ')).join(' + ');
 }
 
 export type ShortcutAction = 'timer' | 'window';
@@ -32,7 +33,7 @@ export async function registerShortcuts() {
     try { await register(action, shortcut); }
     catch (error) { failed.push(`${shortcut && shortcutLabel(shortcut)}: ${error}`); }
   }
-  if (failed.length) throw new Error(failed.join(' '));
+  if (failed.length) throw new Error(failed.join('\n'));
 }
 /** The saved shortcuts would run their action while a new one is recorded. */
 export async function pauseShortcuts() {

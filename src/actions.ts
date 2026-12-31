@@ -1,3 +1,4 @@
+import { translateError } from './i18n';
 import { invoke } from '@tauri-apps/api/core';
 import { bootstrap, isSyncing, syncWorkspace } from './erp';
 import { CLOCK_TOLERANCE, editable, entriesOf, sharedTimerEnabled, initialState, localActivities, localProjects, scopeOf, validateEntry, type AppState, type Entry, type Fields } from './model';
@@ -8,7 +9,7 @@ export type Times = { start: number; end: number };
 const second = (ms: number) => Math.floor(ms / 1000) * 1000;
 const fieldsOf = ({ project, activity, description, task }: Fields): Fields => ({ project, activity, description, task });
 const recent = (s: AppState, project: string) => [project, ...s.recentProjects.filter(p => p !== project)].slice(0, 8);
-export const errorText = (error: unknown) => error instanceof Error ? error.message : String(error);
+export const errorText = (error: unknown) => translateError(error instanceof Error ? error.message : String(error));
 
 function newEntry(s: AppState, fields: Fields, times: Times): Entry {
   return { ...fieldsOf(fields), ...times, id: crypto.randomUUID(), scope: scopeOf(s), status: s.connection ? 'pending' : 'local' };
@@ -220,7 +221,7 @@ export async function disconnect() {
   if (timer) throw new Error('Bitte zuerst den laufenden Timer stoppen.');
   if (isSyncing()) throw new Error('Die Synchronisation läuft noch. Bitte kurz warten.');
   if (native) await invoke('forget_connection', { connection });
-  await store.update(s => ({ ...s, connection: null, profile: null, projects: localProjects, activities: localActivities,
+  await store.update(s => ({ ...s, connection: null, profile: null, projects: localProjects(), activities: localActivities(),
     browserClients: 'clientId' in connection ? { ...s.browserClients, [connection.server]: connection.clientId } : s.browserClients,
     draft: initialState().draft, recentProjects: [], lastSync: null }));
 }

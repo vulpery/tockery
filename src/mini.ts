@@ -1,16 +1,18 @@
+import { t, type Language } from './i18n';
 import { invoke } from '@tauri-apps/api/core';
 import { emitTo } from '@tauri-apps/api/event';
 import { projectColor, type AppState } from './model';
 import { store } from './store';
 
 /** The main window owns all data and sends the mini tracker only what it shows. */
-export type MiniState = { title: string; detail: string; color: string | null; start: number | null };
+export type MiniState = { language: Language; title: string; detail: string; color: string | null; start: number | null };
 export function miniState(s: AppState): MiniState {
   const fields = s.timer ?? s.draft;
   const project = s.projects.find(p => p.id === fields.project)?.name || fields.project;
   return {
-    title: fields.description || project || 'Kein Timer läuft',
-    detail: project ? [fields.description && project, fields.activity].filter(Boolean).join(' · ') : 'Projekt in Tockery wählen',
+    language: s.language,
+    title: fields.description || project || t('Kein Timer läuft'),
+    detail: project ? [fields.description && project, fields.activity].filter(Boolean).join(' · ') : t('Projekt in Tockery wählen'),
     color: fields.project ? projectColor(fields.project) : null, start: s.timer?.start ?? null,
   };
 }

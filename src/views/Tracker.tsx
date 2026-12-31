@@ -1,3 +1,4 @@
+import { locale, t } from '../i18n';
 import { Button } from '@/components/ui/button';
 import { Play, Square } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
@@ -24,7 +25,7 @@ function Description({ state, value, onCommit, onPick, onEnter }: { state: AppSt
   useEffect(() => { if (value !== committed.current) { committed.current = value; setText(value); } }, [value]);
   const commit = () => { if (text !== committed.current) { committed.current = text; onCommit(text); } };
   useEffect(() => { const id = setTimeout(commit, 400); return () => clearTimeout(id); }, [text]);
-  return <SuggestField state={state} className="h-12 rounded-none border-0 border-b bg-transparent px-0 text-xl font-semibold shadow-none focus-visible:ring-0 md:text-xl" aria-label="Beschreibung" placeholder="Woran arbeitest du?" value={text} onChange={setText} onBlur={commit}
+  return <SuggestField state={state} className="h-12 rounded-none border-0 border-b bg-transparent px-0 text-xl font-semibold shadow-none focus-visible:ring-0 md:text-xl" aria-label={t('Beschreibung')} placeholder={t('Woran arbeitest du?')} value={text} onChange={setText} onBlur={commit}
     onPick={fields => { committed.current = fields.description; setText(fields.description); onPick(fields); }} onEnter={() => { commit(); onEnter(); }} />;
 }
 
@@ -39,8 +40,8 @@ export function Tracker(props: ViewProps & { toggle: () => void }) {
     <section className={`timer ${timer ? 'on' : ''}`} aria-label="Timer">
       <div className="timer-head">
         <Description state={state} value={fields.description} onPick={picked => run(() => setFields(picked))} onCommit={description => run(() => setFields({ description }))} onEnter={() => { if (!timer) toggle(); }} />
-        <output aria-label="Laufzeit">{timer ? <DurationInput value={now - timer.start} seconds run={run} onCommit={setTimerDuration} /> : duration(0, true)}</output>
-        <Button variant={timer ? 'destructive' : 'default'} className="go h-12 px-5 text-base" onClick={toggle}>{timer ? <><Square size={16} fill="currentColor" />Stoppen</> : <><Play size={16} fill="currentColor" />Starten</>}</Button>
+        <output aria-label={t('Laufzeit')}>{timer ? <DurationInput value={now - timer.start} seconds run={run} onCommit={setTimerDuration} /> : duration(0, true)}</output>
+        <Button variant={timer ? 'destructive' : 'default'} className="go h-12 px-5 text-base" onClick={toggle}>{timer ? <><Square size={16} fill="currentColor" />{t('Stoppen')}</> : <><Play size={16} fill="currentColor" />{t('Starten')}</>}</Button>
       </div>
       <div className="timer-fields">
         <ProjectPicker state={state} value={fields.project} onChange={project => run(() => setFields({ project }))}
@@ -50,8 +51,8 @@ export function Tracker(props: ViewProps & { toggle: () => void }) {
           <TaskPicker state={state} project={fields.project} value={fields.task} onChange={task => run(() => setFields({ task }))} />
         </div>}
       </div>
-      {timer && <p className="since">Läuft seit {dayKey(timer.start) !== today && `${new Date(timer.start).toLocaleDateString('de-DE')}, `}{dateInput(timer.start).slice(11, 16)} Uhr
-        <Button variant="ghost" size="sm" className="ml-1 text-accent-foreground" onClick={() => confirm({ title: 'Timer verwerfen?', text: timer.shared ? 'Die laufende Zeit wird nicht gespeichert und auch in ERPNext und auf anderen Geräten entfernt.' : 'Die laufende Zeit wird nicht gespeichert.', action: 'Verwerfen', run: () => run(discardTimer) })}>Verwerfen</Button>{timer.shared && <span className="block">Gemeinsamer ERPNext-Timer, auf allen Geräten sichtbar</span>}</p>}
+      {timer && <p className="since">{t('Läuft seit {time} Uhr', { time: `${dayKey(timer.start) !== today ? `${new Date(timer.start).toLocaleDateString(locale())}, ` : ''}${dateInput(timer.start).slice(11, 16)}` })}
+        <Button variant="ghost" size="sm" className="ml-1 text-accent-foreground" onClick={() => confirm({ title: t('Timer verwerfen?'), text: timer.shared ? t('Die laufende Zeit wird nicht gespeichert und auch in ERPNext und auf anderen Geräten entfernt.') : t('Die laufende Zeit wird nicht gespeichert.'), action: t('Verwerfen'), run: () => run(discardTimer) })}>{t('Verwerfen')}</Button>{timer.shared && <span className="block">{t('Gemeinsamer ERPNext-Timer, auf allen Geräten sichtbar')}</span>}</p>}
       <DayBand entries={entriesOf(state)} timer={timer} day={today} now={now} onFill={times => edit({ kind: 'new', day: today, times })} />
     </section>
     <Entries {...props} now={now} />

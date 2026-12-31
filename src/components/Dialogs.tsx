@@ -1,3 +1,4 @@
+import { t } from '../i18n';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog';
 import { Label } from '@/components/ui/label';
@@ -60,25 +61,25 @@ export function EntryDialog({ state, request, onClose, onSaved }: { state: AppSt
       onSaved();
     } catch (err) { setError(errorText(err)); setBusy(false); }
   }
-  const title = request.kind === 'new' ? 'Zeit nachtragen' : request.kind === 'edit' ? 'Eintrag bearbeiten' : 'Timer abschließen';
+  const title = request.kind === 'new' ? t('Zeit nachtragen') : request.kind === 'edit' ? t('Eintrag bearbeiten') : t('Timer abschließen');
   return <Modal title={title} onClose={onClose}><form onSubmit={submit}>
-    <Label htmlFor="f-text">Beschreibung</Label>
+    <Label htmlFor="f-text">{t('Beschreibung')}</Label>
     <SuggestField id="f-text" state={state} autoFocus multiline value={fields.description} onChange={description => setFields({ ...fields, description })} onPick={setFields} />
     <div className="grid2">
-      <div><Label htmlFor="f-project">Projekt</Label><ProjectPicker id="f-project" state={state} value={fields.project} onChange={project => setFields({ ...fields, project, task: fields.project === project ? fields.task : undefined })}
+      <div><Label htmlFor="f-project">{t('Projekt')}</Label><ProjectPicker id="f-project" state={state} value={fields.project} onChange={project => setFields({ ...fields, project, task: fields.project === project ? fields.task : undefined })}
         onToggleFavorite={project => { void toggleProjectFavorite(project).catch(err => setError(errorText(err))); }} /></div>
-      <div><Label htmlFor="f-activity">Tätigkeit</Label><ActivitySelect id="f-activity" activities={state.activities} value={fields.activity} onChange={activity => setFields({ ...fields, activity })} /></div>
+      <div><Label htmlFor="f-activity">{t('Tätigkeit')}</Label><ActivitySelect id="f-activity" activities={state.activities} value={fields.activity} onChange={activity => setFields({ ...fields, activity })} /></div>
     </div>
     {state.connection && fields.project && <div className="mt-3">
       <TaskPicker state={state} project={fields.project} value={fields.task} onChange={task => setFields({ ...fields, task })} />
     </div>}
     <div className="grid3">
-      <div><Label htmlFor="f-date">Datum</Label><DateField id="f-date" value={date} onChange={setDate} /></div>
-      <div><Label htmlFor="f-from">Von</Label><TimeField id="f-from" label="Von" value={from} onChange={setFrom} /></div>
-      <div><Label htmlFor="f-to">Bis</Label><TimeField id="f-to" label="Bis" value={to} onChange={setTo} /></div>
+      <div><Label htmlFor="f-date">{t('Datum')}</Label><DateField id="f-date" value={date} onChange={setDate} /></div>
+      <div><Label htmlFor="f-from">{t('Von')}</Label><TimeField id="f-from" label={t('Von')} value={from} onChange={setFrom} /></div>
+      <div><Label htmlFor="f-to">{t('Bis')}</Label><TimeField id="f-to" label={t('Bis')} value={to} onChange={setTo} /></div>
     </div>
     {error && <Alert variant="destructive" className="my-3"><AlertDescription>{error}</AlertDescription></Alert>}
-    <footer><span className="muted">{length && `Dauer ${length}`}</span><Button variant="outline" type="button" onClick={onClose}>Abbrechen</Button><Button variant="default" disabled={busy}>{request.kind === 'timer' && request.next ? 'Speichern und wechseln' : 'Speichern'}</Button></footer>
+    <footer><span className="muted">{length && t('Dauer {length}', { length })}</span><Button variant="outline" type="button" onClick={onClose}>{t('Abbrechen')}</Button><Button variant="default" disabled={busy}>{request.kind === 'timer' && request.next ? t('Speichern und wechseln') : t('Speichern')}</Button></footer>
   </form></Modal>;
 }
 
@@ -87,7 +88,7 @@ export function ConfirmDialog({ request, onClose }: { request: ConfirmRequest; o
   return <AlertDialog open onOpenChange={open => { if (!open) onClose(); }}>
     <AlertDialogContent>
       <AlertDialogHeader><AlertDialogTitle>{request.title}</AlertDialogTitle><AlertDialogDescription>{request.text}</AlertDialogDescription></AlertDialogHeader>
-      <AlertDialogFooter><AlertDialogCancel>Abbrechen</AlertDialogCancel><AlertDialogAction variant="destructive" onClick={() => void request.run()}>{request.action}</AlertDialogAction></AlertDialogFooter>
+      <AlertDialogFooter><AlertDialogCancel>{t('Abbrechen')}</AlertDialogCancel><AlertDialogAction variant="destructive" onClick={() => void request.run()}>{request.action}</AlertDialogAction></AlertDialogFooter>
     </AlertDialogContent>
   </AlertDialog>;
 }

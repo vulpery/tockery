@@ -239,19 +239,26 @@ fn wait_for_callback(server: &Server, state: &str, timeout: Duration) -> Result<
         let callback = (request.method() == &Method::Get)
             .then(|| parse_callback(request.url(), state))
             .flatten();
-        let (status, message) = match &callback {
+        // The page is shown by the browser, so it follows the language of the browser.
+        let german = request.headers().iter().any(|header| {
+            header.field.equiv("Accept-Language") && header.value.as_str().to_lowercase().starts_with("de")
+        });
+        let (status, message, english) = match &callback {
             Some(Callback::Code(_)) => (
                 200,
                 "Du kannst diesen Tab schließen. Tockery schließt die Anmeldung ab.",
+                "You can close this tab. Tockery is finishing the sign-in.",
             ),
             Some(Callback::Denied) => (
                 200,
                 "Die Anmeldung wurde abgebrochen. Du kannst diesen Tab schließen.",
+                "The sign-in was cancelled. You can close this tab.",
             ),
-            None => (400, "Keine gültige Tockery-Anmeldung."),
+            None => (400, "Keine gültige Tockery-Anmeldung.", "Not a valid Tockery sign-in."),
         };
+        let (lang, message) = if german { ("de", message) } else { ("en", english) };
         let page = format!(
-            "<!doctype html><html lang=\"de\"><meta charset=\"utf-8\"><title>Tockery</title><p>{message}</p></html>"
+            "<!doctype html><html lang=\"{lang}\"><meta charset=\"utf-8\"><title>Tockery</title><p>{message}</p></html>"
         );
         let _ = request.respond(
             Response::from_string(page)

@@ -73,14 +73,14 @@ class TimerNotificationPlugin(private val activity: Activity) : Plugin(activity)
         if (!manager.areNotificationsEnabled()) return
         manager.createNotificationChannel(
             NotificationChannelCompat.Builder(CHANNEL, NotificationManagerCompat.IMPORTANCE_DEFAULT)
-                .setName("Laufender Timer")
-                .setDescription("Zeigt Projekt und Laufzeit des aktuellen Timers.")
+                .setName(context.getString(R.string.tockery_timer_channel))
+                .setDescription(context.getString(R.string.tockery_timer_channel_description))
                 .setShowBadge(false)
                 .build()
         )
         val color = timer.color?.let { runCatching { Color.parseColor(it) }.getOrNull() }
         // Hides project details on a locked screen when the user's settings ask for it.
-        val publicVersion = builder(timer, color).setContentTitle("Timer läuft").build()
+        val publicVersion = builder(timer, color).setContentTitle(context.getString(R.string.tockery_timer_running)).build()
         val notification = builder(timer, color)
             .setContentTitle(timer.title)
             .setContentText(timer.text)

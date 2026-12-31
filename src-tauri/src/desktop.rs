@@ -19,6 +19,7 @@ pub struct TrayMenu {
     running: Option<String>,
     recent: Vec<String>,
     mini: bool,
+    german: bool,
 }
 
 pub fn show_main(app: &AppHandle) {
@@ -36,25 +37,26 @@ fn label(text: &str) -> String {
 
 fn build_menu(app: &AppHandle, model: &TrayMenu) -> tauri::Result<Menu<Wry>> {
     let item = |id: &str, text: &str, enabled| MenuItem::with_id(app, id, text, enabled, None::<&str>);
+    let text = |german: &'static str, english: &'static str| if model.german { german } else { english };
     let menu = Menu::new(app)?;
     if let Some(running) = &model.running {
         menu.append(&item("running", &label(running), false)?)?;
     }
-    let toggle = if model.running.is_some() { "Timer stoppen" } else { "Timer starten" };
+    let toggle = if model.running.is_some() { text("Timer stoppen", "Stop timer") } else { text("Timer starten", "Start timer") };
     menu.append(&item("timer", toggle, true)?)?;
     if !model.recent.is_empty() {
         menu.append(&PredefinedMenuItem::separator(app)?)?;
-        let title = if model.running.is_some() { "Wechseln zu" } else { "Zuletzt" };
+        let title = if model.running.is_some() { text("Wechseln zu", "Switch to") } else { text("Zuletzt", "Recent") };
         menu.append(&item("recent", title, false)?)?;
         for (index, text) in model.recent.iter().enumerate() {
             menu.append(&item(&format!("recent:{index}"), &label(text), true)?)?;
         }
     }
     menu.append(&PredefinedMenuItem::separator(app)?)?;
-    menu.append(&item("show", "Tockery öffnen", true)?)?;
-    let mini = if model.mini { "Mini-Tracker ausblenden" } else { "Mini-Tracker anzeigen" };
+    menu.append(&item("show", text("Tockery öffnen", "Open Tockery"), true)?)?;
+    let mini = if model.mini { text("Mini-Tracker ausblenden", "Hide mini tracker") } else { text("Mini-Tracker anzeigen", "Show mini tracker") };
     menu.append(&item("mini", mini, true)?)?;
-    menu.append(&item("quit", "Tockery beenden", true)?)?;
+    menu.append(&item("quit", text("Tockery beenden", "Quit Tockery"), true)?)?;
     Ok(menu)
 }
 

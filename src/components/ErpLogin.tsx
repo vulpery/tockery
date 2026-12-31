@@ -1,3 +1,4 @@
+import { t } from '../i18n';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -32,17 +33,17 @@ export function ErpLoginForm({ id, busy, onSubmit }: { id: string; busy: boolean
     onSubmit(server);
   }
   return <form onSubmit={submit}>
-    <Label htmlFor={id}>ERPNext-Domain</Label>
+    <Label htmlFor={id}>{t('ERPNext-Domain')}</Label>
     <Input id={id} value={server} onChange={e => setServer(e.target.value)} required disabled={busy}
-      autoComplete="url" autoCapitalize="none" spellCheck={false} placeholder="erp.example.com" />
-    <Button variant="default" className="mt-3" disabled={busy || !native}>Mit ERPNext anmelden</Button>
-    {!native && <p className="muted">Nur in der Desktop- und Mobile-App verfügbar.</p>}
+      autoComplete="url" autoCapitalize="none" spellCheck={false} placeholder={t('erp.example.com')} />
+    <Button variant="default" className="mt-3" disabled={busy || !native}>{t('Mit ERPNext anmelden')}</Button>
+    {!native && <p className="muted">{t('Nur in der Desktop- und Mobile-App verfügbar.')}</p>}
   </form>;
 }
 
 export function SignInStatus({ busy, error }: { busy: boolean; error: string }) {
   return <>
-    {busy && <p className="muted" role="status">Tockery verbindet sich mit ERPNext. Schließe die Anmeldung im Browser ab, sobald er sich öffnet.</p>}
+    {busy && <p className="muted" role="status">{t('Tockery verbindet sich mit ERPNext. Schließe die Anmeldung im Browser ab, sobald er sich öffnet.')}</p>}
     {error && <Alert variant="destructive" className="my-3" role="alert"><AlertDescription>{error}</AlertDescription></Alert>}
   </>;
 }

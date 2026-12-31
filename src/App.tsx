@@ -1,3 +1,4 @@
+import { german, t } from './i18n';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { Button } from '@/components/ui/button';
@@ -10,7 +11,7 @@ import './App.css';
 import { ConfirmDialog, EntryDialog, type ConfirmRequest, type FormRequest } from './components/Dialogs';
 import { pendingCount } from './erp';
 import { miniState, moveMini, sendMini, showMini, toggleMini } from './mini';
-import { duration, scopeOf, sharedTimerEnabled, type AppState, type Fields } from './model';
+import { dateInput, duration, scopeOf, sharedTimerEnabled, type AppState, type Fields } from './model';
 import { desktop, native, store } from './store';
 import { registerShortcuts } from './shortcut';
 import { refreshSharedTimer } from './sharedTimer';
@@ -127,34 +128,34 @@ export default function App() {
   const mini = loaded && desktop && miniOpen ? JSON.stringify(miniState(state)) : '';
   useEffect(() => { if (mini) sendMini(JSON.parse(mini)); }, [mini]);
   const tray = loaded && desktop ? trayModel(state) : null;
-  const trayKey = JSON.stringify([tray, miniOpen]);
+  const trayKey = JSON.stringify([tray, miniOpen, german()]);
   useEffect(() => { if (tray) { trayTasks.current = tray.tasks; updateTray(tray.running, tray.recent, miniOpen); } }, [trayKey]);
   const tooltip = tray && trayTooltip(state, now);
   useEffect(() => { if (tooltip) updateTrayTooltip(tooltip); }, [tooltip]);
   useEffect(() => { document.documentElement.dataset.theme = state.theme; }, [state.theme]);
 
-  if (fatal) return <main className="fatal"><h1>Daten konnten nicht geladen werden</h1><p>{fatal}</p></main>;
+  if (fatal) return <main className="fatal"><h1>{t('Daten konnten nicht geladen werden')}</h1><p>{fatal}</p></main>;
   if (!loaded) return null;
   if (!state.onboarded && !state.connection) return <Welcome run={run} />;
 
   const waiting = pendingCount(state);
   const props: ViewProps = { state, run, track: fields => void track(fields), edit: setForm, confirm: setQuestion };
-  const syncLabel = syncing ? 'Wird abgeglichen …' : syncError ? 'Abgleich fehlgeschlagen' : waiting ? `${waiting} ausstehend`
-    : state.lastSync ? `Abgeglichen ${new Date(state.lastSync).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })}` : 'Jetzt abgleichen';
+  const syncLabel = syncing ? t('Wird abgeglichen …') : syncError ? t('Abgleich fehlgeschlagen') : waiting ? t('{count} ausstehend', { count: waiting })
+    : state.lastSync ? t('Abgeglichen {time}', { time: dateInput(state.lastSync).slice(11, 16) }) : t('Jetzt abgleichen');
   return <TooltipProvider><div className="app">
-    <nav aria-label="Hauptnavigation">
+    <nav aria-label={t('Hauptnavigation')}>
       <div className="brand"><img src="/tockery-icon.svg" alt="" />Tockery</div>
-      <div className="nav-tabs">{views.map(([id, label, Icon]) => <Button variant="ghost" className="justify-start" key={id} aria-current={view === id ? 'page' : undefined} onClick={() => setView(id)}><Icon size={18} /><span className="nav-label">{label}</span>
+      <div className="nav-tabs">{views.map(([id, label, Icon]) => <Button variant="ghost" className="justify-start" key={id} aria-current={view === id ? 'page' : undefined} onClick={() => setView(id)}><Icon size={18} /><span className="nav-label">{t(label)}</span>
         {id === 'tracker' && state.timer && view !== 'tracker' && <span className="mini">{duration(now - state.timer.start)}</span>}</Button>)}</div>
       <div className="connection">
         {desktop && <Button variant="ghost" className="justify-start" aria-pressed={miniOpen} onClick={() => void run(toggleMini)}><PictureInPicture2 size={16} />Mini-Tracker</Button>}
         {state.connection
-        ? <Button variant="ghost" onClick={() => void sync()} disabled={syncing} title={syncError || 'Mit ERPNext abgleichen'} className={syncError ? 'justify-start failed' : 'justify-start'}><RefreshCw size={16} />{syncLabel}</Button>
-        : <Button variant="ghost" onClick={() => setView('settings')}>Nicht mit ERPNext verbunden</Button>}</div>
+        ? <Button variant="ghost" onClick={() => void sync()} disabled={syncing} title={syncError || t('Mit ERPNext abgleichen')} className={syncError ? 'justify-start failed' : 'justify-start'}><RefreshCw size={16} />{syncLabel}</Button>
+        : <Button variant="ghost" onClick={() => setView('settings')}>{t('Nicht mit ERPNext verbunden')}</Button>}</div>
     </nav>
     <main>
-      {(error || syncError) && <Alert variant="destructive" className="mb-3 flex items-center justify-between"><AlertDescription>{error || syncError}</AlertDescription><Button variant="ghost" size="icon-sm" className="icon" aria-label="Meldung schließen" onClick={() => error ? setError('') : setSyncError('')}><X size={16} /></Button></Alert>}
-      {timerError && view === 'tracker' && <Alert variant="destructive" className="mb-3"><AlertDescription>Gemeinsamer Timer: {timerError}</AlertDescription></Alert>}
+      {(error || syncError) && <Alert variant="destructive" className="mb-3 flex items-center justify-between"><AlertDescription>{error || syncError}</AlertDescription><Button variant="ghost" size="icon-sm" className="icon" aria-label={t('Meldung schließen')} onClick={() => error ? setError('') : setSyncError('')}><X size={16} /></Button></Alert>}
+      {timerError && view === 'tracker' && <Alert variant="destructive" className="mb-3"><AlertDescription>{t('Gemeinsamer Timer')}: {timerError}</AlertDescription></Alert>}
       {view === 'tracker' && <Tracker {...props} toggle={() => void track()} />}
       {view === 'timesheet' && <Timesheet {...props} />}
       {view === 'reports' && <Reports {...props} />}

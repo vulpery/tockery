@@ -1,3 +1,4 @@
+import { t } from '../i18n';
 import { invoke } from '@tauri-apps/api/core';
 import { useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
@@ -29,8 +30,8 @@ function ShortcutField({ action, label, shortcut }: { action: ShortcutAction; la
           if (e.key === 'Escape') { cancel(); return; }
           const next = readShortcut(e.nativeEvent);
           if (next) void save(next);
-        }}>{recording ? 'Tasten drücken …' : shortcut ? shortcutLabel(shortcut) : 'Tastenkürzel festlegen'}</Button>
-      {shortcut && !recording && <Button variant="ghost" aria-label={`${label}: Tastenkürzel entfernen`} onClick={() => void save(null)}>Entfernen</Button>}
+        }}>{recording ? t('Tasten drücken …') : shortcut ? shortcutLabel(shortcut) : t('Tastenkürzel festlegen')}</Button>
+      {shortcut && !recording && <Button variant="ghost" aria-label={t('{label}: Tastenkürzel entfernen', { label })} onClick={() => void save(null)}>{t('Entfernen')}</Button>}
     </div>
     {error && <p className="problem" role="alert">{error}</p>}
   </>;
@@ -45,9 +46,9 @@ function AutostartField() {
   return <div className="mb-4">
     <Label htmlFor="s-autostart" className="flex items-center gap-2">
       <input id="s-autostart" type="checkbox" className="size-4 accent-primary" checked={enabled ?? false} disabled={enabled === null} onChange={e => void apply(e.target.checked)} />
-      Tockery beim Anmelden starten
+      {t('Tockery beim Anmelden starten')}
     </Label>
-    <p className="muted">Startet unauffällig im Tray, ohne das Fenster zu öffnen.</p>
+    <p className="muted">{t('Startet unauffällig im Tray, ohne das Fenster zu öffnen.')}</p>
     {error && <p className="problem" role="alert">{error}</p>}
   </div>;
 }
@@ -55,9 +56,9 @@ function AutostartField() {
 export function DesktopSettings({ state }: { state: AppState }) {
   return <Card className="mb-4"><CardHeader><CardTitle>Desktop</CardTitle></CardHeader><CardContent>
     <AutostartField />
-    <h3 className="mt-5 font-semibold">Systemweite Tastenkürzel</h3>
-    <ShortcutField action="timer" label="Timer starten und stoppen" shortcut={state.shortcut} />
-    <ShortcutField action="window" label="Tockery ein- und ausblenden" shortcut={state.windowShortcut} />
-    <p className="muted" id="s-shortcut-hint">Funktionieren auch, wenn Tockery im Hintergrund läuft. Mindestens Strg, Alt oder {/Macintosh/.test(navigator.userAgent) ? 'Cmd' : 'Win'} mit einer weiteren Taste, zum Beispiel Strg + Alt + T.</p>
+    <h3 className="mt-5 font-semibold">{t('Systemweite Tastenkürzel')}</h3>
+    <ShortcutField action="timer" label={t('Timer starten und stoppen')} shortcut={state.shortcut} />
+    <ShortcutField action="window" label={t('Tockery ein- und ausblenden')} shortcut={state.windowShortcut} />
+    <p className="muted" id="s-shortcut-hint">{t('Funktionieren auch, wenn Tockery im Hintergrund läuft. Mindestens Strg, Alt oder {key} mit einer weiteren Taste, zum Beispiel Strg + Alt + T.', { key: /Macintosh/.test(navigator.userAgent) ? 'Cmd' : 'Win' })}</p>
   </CardContent></Card>;
 }

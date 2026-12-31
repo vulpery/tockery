@@ -1,3 +1,4 @@
+import { german, t } from './i18n';
 import { invoke } from '@tauri-apps/api/core';
 import { duration, recentTasks, type AppState, type Fields } from './model';
 import { timerNotice } from './timerNotification';
@@ -14,9 +15,9 @@ export function trayModel(s: AppState): { running: string | null; recent: string
   return { running: notice && `${short(notice.title)}, ${notice.since}`, tasks, recent: tasks.map(t => `${short(t.description, 40)} · ${short(projectName(s, t.project), 30)}`) };
 }
 export function trayTooltip(s: AppState, now: number): string {
-  return s.timer ? `${short(s.timer.description || projectName(s, s.timer.project) || 'Timer läuft')} · ${duration(now - s.timer.start)}` : 'Tockery · Kein Timer läuft';
+  return s.timer ? `${short(s.timer.description || projectName(s, s.timer.project) || t('Timer läuft'))} · ${duration(now - s.timer.start)}` : t('Tockery · Kein Timer läuft');
 }
 
 const send = (command: string, args: Record<string, unknown>) => void invoke(command, args).catch(error => console.warn('Tray:', error));
-export const updateTray = (running: string | null, recent: string[], mini: boolean) => send('update_tray', { model: { running, recent, mini } });
+export const updateTray = (running: string | null, recent: string[], mini: boolean) => send('update_tray', { model: { running, recent, mini, german: german() } });
 export const updateTrayTooltip = (text: string) => send('tray_tooltip', { text });

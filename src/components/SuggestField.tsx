@@ -1,3 +1,4 @@
+import { t } from '../i18n';
 import { useId, useState, type ComponentProps, type KeyboardEvent } from 'react';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
@@ -36,7 +37,7 @@ export function SuggestField({ state, value, multiline, onChange, onPick, onEnte
   return <div className="suggest">
     <Field {...props} value={value} autoComplete="off" aria-autocomplete="list" aria-controls={shown ? id : undefined} aria-activedescendant={shown && active >= 0 ? `${id}-${active}` : undefined}
       onChange={e => { onChange(e.target.value); show(); }} onClick={multiline ? undefined : show} onKeyDown={onKeyDown} onBlur={e => { setOpen(false); onBlur?.(e); }} />
-    {shown && <ul id={id} role="listbox" aria-label="Frühere Tätigkeiten" onMouseDown={e => e.preventDefault()}>
+    {shown && <ul id={id} role="listbox" aria-label={t('Frühere Tätigkeiten')} onMouseDown={e => e.preventDefault()}>
       {options.map((o, i) => <li key={JSON.stringify(o)} id={`${id}-${i}`} role="option" aria-selected={i === active} onClick={() => pick(o)}>
         <i className="dot" style={{ background: projectColor(o.project) }} />
         <div className="what"><strong>{o.description}</strong><span>{state.projects.find(p => p.id === o.project)?.name} · {o.activity}{o.task && ` · ${o.task}`}</span></div>

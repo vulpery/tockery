@@ -1,3 +1,4 @@
+import { t } from '../i18n';
 import { useRef, useState } from 'react';
 import { Input } from '@/components/ui/input';
 import { duration, parseDuration } from '../model';
@@ -14,8 +15,8 @@ export function DurationInput({ value, seconds, label, disabled, onCommit, run }
     setText(null);
     if (save && text.trim() !== initial.current) void run(async () => onCommit(parseDuration(text)), true);
   };
-  if (text === null) return <button type="button" className="duration" aria-label={label} title="Dauer ändern" disabled={disabled} onClick={open}>{duration(value, seconds)}</button>;
-  return <Input autoFocus className="duration-field" aria-label="Dauer" title="Zum Beispiel 1:30, 1,5 (Stunden) oder 90 (Minuten)" value={text}
+  if (text === null) return <button type="button" className="duration" aria-label={label} title={t('Dauer ändern')} disabled={disabled} onClick={open}>{duration(value, seconds)}</button>;
+  return <Input autoFocus className="duration-field" aria-label={t('Dauer')} title={t('Zum Beispiel 1:30, 1,5 (Stunden) oder 90 (Minuten)')} value={text}
     onFocus={e => e.target.select()} onChange={e => setText(e.target.value)} onBlur={() => close(true)}
     onKeyDown={e => { if (e.key === 'Enter') close(true); else if (e.key === 'Escape') close(false); }} />;
 }

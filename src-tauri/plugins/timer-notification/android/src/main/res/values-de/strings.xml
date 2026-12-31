@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tockery_timer_channel">Laufender Timer</string>
+    <string name="tockery_timer_channel_description">Zeigt Projekt und Laufzeit des aktuellen Timers.</string>
+    <string name="tockery_timer_running">Timer läuft</string>
+</resources>

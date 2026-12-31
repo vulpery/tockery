@@ -1,3 +1,4 @@
+import { setLanguage } from './i18n';
 import { invoke, isTauri } from '@tauri-apps/api/core';
 import { initialState, stateSchema, type AppState } from './model';
 
@@ -17,6 +18,7 @@ export const store = {
   async load() {
     const raw = native ? await invoke<unknown>('load_state') : JSON.parse(localStorage.getItem(KEY) ?? 'null');
     state = raw === null ? initialState() : stateSchema.parse(raw);
+    setLanguage(state.language);
     initialized = true;
     listeners.forEach(fn => fn());
   },
@@ -27,6 +29,7 @@ export const store = {
       if (native) await invoke('save_state', { data: next });
       else localStorage.setItem(KEY, JSON.stringify(next));
       state = next;
+      setLanguage(state.language);
       listeners.forEach(fn => fn());
       return next;
     });
