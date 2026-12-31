@@ -1,5 +1,11 @@
 # Changelog
 
+## [1.2.0-beta.2](https://github.com/vulpery/tockery/compare/v1.2.0-beta.1...v1.2.0-beta.2) (2026-12-31)
+
+### Features
+
+* [#64](https://github.com/vulpery/tockery/issues/64) Show And Hide Tockery With A Global Shortcut ([#65](https://github.com/vulpery/tockery/issues/65)) ([6dc42a1](https://github.com/vulpery/tockery/commit/6dc42a1c7aecd45534448f3272015acae98b0ea1))
+
 ## [1.2.0-beta.1](https://github.com/vulpery/tockery/compare/v1.1.0...v1.2.0-beta.1) (2026-12-31)
 
 ### Features
