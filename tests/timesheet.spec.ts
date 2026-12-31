@@ -9,7 +9,7 @@ const row = (name: string, day: number, hour: number, description: string) => ({
 async function connect(page: Page, extra: Record<string, unknown> = {}, shared = false) {
   const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
   const docs = { 'TS-1': { name: 'TS-1', modified: '1', docstatus: 0, owner: user, employee: 'EMP-1', note: 'TockeryMonth:2026-12|PROJ-1', time_logs: [row('a', 1, 9, 'Konzept'), row('b', 2, 9, 'Umsetzung')] }, ...extra };
-  const state = { version: 1, connection: { server: 'https://erp.example.test', clientId: 'x' }, profile: { user, employee: 'EMP-1', name: 'Anna', company: 'Vulpery' },
+  const state = { version: 1, connection: { server: 'https://erp.example.test', clientId: 'x' }, profile: { user, employee: 'EMP-1', name: 'Anna', company: 'Example Ltd' },
     projects: [{ id: 'PROJ-1', name: 'Webseite', customer: 'Kunde' }], activities: ['Entwicklung'], entries: [], timer: null, draft: { project: '', activity: 'Entwicklung', description: '' },
     recentProjects: [], theme: 'light', timezone, lastSync: null, onboarded: true, sharedTimerScopes: shared ? [`https://erp.example.test|${user}`] : [] };
   await page.addInitScript(({ docs, state }) => {

@@ -1,46 +1,58 @@
-# Tockery für Android und iOS
+# Tockery for Android and iOS
 
-Die mobilen Apps verwenden denselben Tracker, dieselben Zeiteinträge und dieselbe ERPNext-Synchronisation wie die Desktop-App. Die Navigation sitzt auf kleinen Bildschirmen unten. Der geräteübergreifende Timer wird beim Wechsel in den Vordergrund neu abgefragt. Für den laufenden Timer ist kein Hintergrunddienst nötig.
+The mobile apps use the same tracker, entries and ERPNext sync as the desktop app. The shared timer is refreshed when the app returns to the foreground, so no background service is needed.
 
-## Timer-Benachrichtigung (Android)
+## Timer notification (Android)
 
-Solange ein Timer läuft, zeigt Android eine dauerhafte, lautlose Benachrichtigung. Sie enthält Beschreibung, Projekt, Tätigkeit, Aufgabe und Startzeit. Die Laufzeit zählt Android selbst weiter, auch wenn Tockery im Hintergrund oder geschlossen ist. Ein Tippen öffnet die App. Beim ersten Timerstart fragt Android ab Version 13 nach der Erlaubnis für Benachrichtigungen. Auf dem Sperrbildschirm blendet Android Projektdetails gemäß den Systemeinstellungen aus. Wird ein gemeinsamer Timer auf einem anderen Gerät gestoppt, verschwindet die Benachrichtigung erst, wenn Tockery den Timer wieder abfragt. Der native Teil liegt als lokales Tauri-Plugin in `src-tauri/plugins/timer-notification`.
+While a timer runs, Android shows a permanent, silent notification with description, project, activity, task and start time. Android counts the duration itself, even when Tockery is closed. Tapping it opens the app. From Android 13, the system asks for permission on the first timer start. Project details on the lock screen follow the system settings.
 
-## Mobile Browser-Anmeldung
+If a shared timer is stopped on another device, the notification disappears once Tockery refreshes the timer. The native part is a local Tauri plugin in `src-tauri/plugins/timer-notification`.
 
-Für Android App Links und iOS Universal Links wird ein öffentlich erreichbarer HTTPS-Hostname benötigt, den ihr verwaltet. Der Pfad für beide Apps ist `/oauth/callback`. Setzt denselben Hostnamen für `init`, `dev` und `build`. Der Desktop-Build behält seinen lokalen OAuth-Rücksprung.
+## Sign-in with the official APK
 
-Auf diesem Host müssen die Verknüpfungsdateien direkt über HTTPS erreichbar sein:
+Android App Links and iOS Universal Links need a public HTTPS host. The APK on the releases page uses `www.vulpery.com`, which is operated by Vulpery. After you sign in, your ERPNext redirects the browser to `https://www.vulpery.com/oauth/callback` and Android opens Tockery instead of the page.
 
-- Android: `/.well-known/assetlinks.json` mit Paketname `com.vulpery.tockery` und den SHA-256-Fingerabdrücken der Zertifikate, mit denen die installierte App tatsächlich signiert ist. Für Play App Signing ist das das App-Signing-Zertifikat von Google Play. [Android App Links verifizieren](https://developer.android.com/training/app-links/verify-android-applinks)
-- iOS: `/.well-known/apple-app-site-association` mit eurer Apple-Team-ID und Bundle-ID `com.vulpery.tockery`. Die Assoziation auf `/oauth/callback` begrenzen. Die App muss mit einem Profil signiert sein, das **Associated Domains** erlaubt. [Apple Associated Domains](https://developer.apple.com/documentation/xcode/supporting-associated-domains)
+If Android does not open the app, for example because the link could not be verified, the browser loads that page and the one-time sign-in code reaches the web server in the URL. The code cannot be redeemed without the PKCE verifier, which never leaves the app. Your password and tokens are not sent to this host.
 
-Die Callback-Seite kann beim Aufruf ohne installierte App einen neutralen Hinweis anzeigen. Der Pfad erhält Anmeldecodes in der URL. Keine Drittanbieter-Skripte oder Weiterleitungen einbinden und Query-Parameter auf diesem Pfad aus Zugriffslogs heraushalten. Die App akzeptiert ausschließlich den konfigurierten Rücksprung mit passendem Anmeldestatus und tauscht den Code mit PKCE ein.
+To avoid this dependency, build the app with your own host.
 
-Die Anmeldung benötigt weiterhin nur die ERPNext-Domain. Bei automatischer Registrierung gibt die App ihren HTTPS-Rücksprung an ERPNext weiter. Für Firmen-Builds ohne dynamische Registrierung einmalig einen öffentlichen ERPNext-OAuth-Client mit dem mobilen HTTPS-Rücksprung registrieren. Die App verwendet dann `TOCKERY_ERPNEXT_URL` und `TOCKERY_MOBILE_OAUTH_CLIENT_ID` beim Build. Desktop- und Mobile-Client-ID können verschieden sein. Android speichert Tokens über den Android Keystore, iOS in der Keychain.
+## Use your own host
 
-## Build und Test
+The path for both apps is `/oauth/callback`. Use the same host for `init`, `dev` and `build`. These files have to be available directly over HTTPS:
 
-Android benötigt JDK, Android SDK/NDK und einen Android-Emulator oder ein Gerät für den Laufzeittest. iOS benötigt macOS und Xcode. Die generierten nativen Projektordner bleiben lokal; sie werden über `init` reproduziert. [Tauri-Systemvoraussetzungen](https://v2.tauri.app/start/prerequisites/)
+- **Android:** `/.well-known/assetlinks.json` with your package name and the SHA-256 fingerprints of the certificates that sign the installed app. With Play App Signing, this is the app signing certificate of Google Play. See [Verify Android App Links](https://developer.android.com/training/app-links/verify-android-applinks).
+- **iOS:** `/.well-known/apple-app-site-association` with your Apple team ID and bundle ID, limited to `/oauth/callback`. The app has to be signed with a profile that allows **Associated Domains**. See [Associated Domains](https://developer.apple.com/documentation/xcode/supporting-associated-domains).
+
+The package name and bundle ID of this repository are `com.vulpery.tockery`. Change `identifier` in `src-tauri/tauri.conf.json` if you distribute your own app.
+
+The callback page can show a neutral hint when the app is not installed. The path receives sign-in codes in the URL, so do not include third-party scripts or redirects and keep query parameters out of the access logs. The app only accepts the configured redirect with a matching state and redeems the code with PKCE.
+
+With dynamic registration, the app passes its HTTPS redirect to ERPNext. Without it, register a public ERPNext OAuth client with the mobile redirect once and build with `TOCKERY_ERPNEXT_URL` and `TOCKERY_MOBILE_OAUTH_CLIENT_ID`. Desktop and mobile client IDs can differ. Tokens are stored through the Android Keystore or the iOS Keychain.
+
+## Build and test
+
+Android needs a JDK, the Android SDK and NDK, and an emulator or device with API 28 or later and a current Android System WebView. iOS needs macOS, Xcode and iOS 17.5 or later. See the [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/). The generated native projects stay local and are recreated by `init`.
 
 ```sh
 pnpm install
-export TOCKERY_MOBILE_LOGIN_HOST=login.example.com  # eigenen HTTPS-Hostname einsetzen
+export TOCKERY_MOBILE_LOGIN_HOST=login.example.com  # your own HTTPS host
 
 pnpm mobile android init
 pnpm mobile android dev
 pnpm mobile android build
 
-# Auf macOS mit Xcode und iOS-Signierung
+# On macOS with Xcode and iOS signing
 pnpm mobile ios init
 pnpm mobile ios dev
 pnpm mobile ios build
 ```
 
-`pnpm mobile` erzeugt die App-Icons bei jedem Aufruf aus `src-tauri/icons/source/mobile-icons.json` und kopiert sie in das native Projekt. Direkte Aufrufe von `tauri android init` oder `tauri ios init` verwenden dagegen das Tauri-Standardlogo.
+`pnpm mobile` generates the app icons from `src-tauri/icons/source/mobile-icons.json` on every call. Calling `tauri android init` or `tauri ios init` directly uses the default Tauri logo instead.
 
-Android benötigt mindestens API 28 und eine aktuelle Android System WebView. Für iOS ist die Mindestversion 17.5. Vor der internen Freigabe auf einem echten Android- und iOS-Gerät prüfen: Anmeldung im Browser, Rücksprung zur App, Token-Erneuerung nach Neustart und einen Timer auf einem zweiten Gerät starten oder stoppen. Die App-Link-Domain, Signierung und Verteilung sind pro Organisation einzurichten.
+Before distributing a build, check these on real devices: browser sign-in, return to the app, token renewal after a restart, and starting or stopping a timer from a second device.
 
-Der Release-Workflow hängt an jedes GitHub-Release eine signierte APK für arm64-Geräte mit dem Login-Host `www.vulpery.com`. Er benötigt die Secrets `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASS` und `ANDROID_KEYALIAS_NAME`. Vor dem Build prüft er, ob der Schlüssel zum Fingerabdruck in `https://www.vulpery.com/.well-known/assetlinks.json` passt. Der `versionCode` wird aus der Version berechnet, damit jede Beta und das folgende stabile Release als Update installierbar sind.
+## CI and releases
 
-Der GitHub-Workflow **Mobile builds** prüft native Test-Builds mit einer Platzhalter-Domain. Für einen installierbaren Login-Build den eigenen Hostnamen und die oben beschriebene Signierung verwenden.
+**Mobile builds** checks native test builds with a placeholder host. These builds cannot sign in.
+
+The release workflow attaches a signed arm64 APK to every GitHub release. It needs the secrets `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASS` and `ANDROID_KEYALIAS_NAME`, and checks that the key matches the certificate fingerprint pinned in the workflow. That fingerprint also has to be listed in `assetlinks.json`. The `versionCode` is derived from the version, so every beta and the following stable release install as updates.

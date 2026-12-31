@@ -57,7 +57,7 @@ function device(): AppState {
   const state = {
     ...initialState(), timezone: 'UTC',
     connection: { server: 'https://erp.example.test', clientId: 'tockery' },
-    profile: { user: 'anna@example.test', employee: 'EMP-01', name: 'Anna', company: 'Vulpery' },
+    profile: { user: 'anna@example.test', employee: 'EMP-01', name: 'Anna', company: 'Example Ltd' },
   };
   return { ...state, sharedTimerScopes: [scopeOf(state)] };
 }

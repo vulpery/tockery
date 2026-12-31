@@ -48,7 +48,7 @@ export type Profile = z.infer<typeof profileSchema>;
 export type Project = z.infer<typeof projectSchema>;
 export type Fields = z.infer<typeof fieldsSchema>;
 export type Entry = z.infer<typeof entrySchema>;
-export const localProjects: Project[] = [{ id: 'local-tockery', name: 'Tockery', customer: 'Vulpery' }, { id: 'local-intern', name: 'Internes', customer: 'Vulpery' }];
+export const localProjects: Project[] = [{ id: 'local-tockery', name: 'Tockery', customer: '' }, { id: 'local-intern', name: 'Internes', customer: '' }];
 export const localActivities = ['Entwicklung', 'Konzeption', 'Besprechung', 'Organisation'];
 export function initialState(): AppState {
   return { version: 1, browserClients: {}, connection: null, profile: null, projects: localProjects, activities: localActivities,

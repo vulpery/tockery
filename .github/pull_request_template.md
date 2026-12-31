@@ -2,9 +2,9 @@
 
 <!-- Brief summary of what this PR does and why -->
 
-### Issue ticket number and link
+### Issue
 
-AR-xxx
+<!-- For example: Closes #42 -->
 
 ## How to test
 
@@ -13,11 +13,10 @@ AR-xxx
 ## Checklist before requesting a review
 
 - [ ] Self-reviewed my own code
-- [ ] Branch is up to date with the base branch
+- [ ] Branch is based on `develop` and up to date
 - [ ] Added/updated tests where applicable
-- [ ] Added appropriate logging and error handling
-- [ ] Considered impact on other teams and communicated if needed
-- [ ] Added at least one reviewer
+- [ ] Added appropriate error handling
+- [ ] No real credentials, customer or employee data in code, tests or screenshots
 
 ## Screenshot (if possible)
 

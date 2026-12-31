@@ -48,7 +48,7 @@ describe('ERPNext sync', () => {
   beforeEach(() => {
     mock.state = { ...initialState(), timezone: 'Europe/Berlin',
       connection: { server: 'https://erp.example.test', apiKey: 'key' },
-      profile: { user: 'anna@example.test', employee: 'EMP-01', name: 'Anna', company: 'Vulpery' } };
+      profile: { user: 'anna@example.test', employee: 'EMP-01', name: 'Anna', company: 'Example Ltd' } };
     entry = { id: 'test-id', scope: scopeOf(mock.state), project: 'PRJ-01', activity: 'Entwicklung',
       description: 'Erster Eintrag', start: Date.parse('2026-12-01T10:00:00Z'), end: Date.parse('2026-12-01T11:00:00Z'), status: 'pending' };
     mock.state.entries = [entry];
