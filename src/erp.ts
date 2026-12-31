@@ -34,7 +34,7 @@ export async function bootstrap(connection: Connection, api: Transport = transpo
   if (people.length !== 1) throw new Error('Es muss genau ein aktiver, lesbarer Mitarbeiter mit diesem ERPNext-Benutzer verknüpft sein.');
   const [projects, activities] = await Promise.all([
     listAll<{ name: string; project_name: string; customer?: string }>(connection, 'Project', ['name', 'project_name', 'customer'], [['is_active', '=', 'Yes'], ['status', '=', 'Open']], api),
-    listAll<{ name: string }>(connection, 'Activity Type', ['name'], [], api),
+    listAll<{ name: string }>(connection, 'Activity Type', ['name'], [['disabled', '=', 0]], api),
   ]);
   return { profile: { user, employee: people[0].name, name: people[0].employee_name, company: people[0].company }, projects: projects.map(p => ({ id: p.name, name: p.project_name, customer: p.customer ?? '' })), activities: activities.map(a => a.name) };
 }

@@ -142,6 +142,7 @@ async fn request(
             .get("exc_type")
             .and_then(Value::as_str)
             .unwrap_or("APIError");
+        let server_reason = server_message(&body);
         let explanation = match kind {
             "TimestampMismatchError" => {
                 "Der Eintrag wurde in ERPNext geändert. Bitte den Serverstand übernehmen."
@@ -150,9 +151,9 @@ async fn request(
                 "Bitte Zugangsdaten und Benutzerberechtigungen prüfen."
             }
             "OverlapError" => "Der Zeitraum überschneidet sich mit einem bestehenden Timesheet.",
-            _ => {
-                "Bitte Pflichtfelder, Berechtigungen und den Timesheet-Workflow in ERPNext prüfen."
-            }
+            _ => server_reason.as_deref().unwrap_or(
+                "Bitte Pflichtfelder, Berechtigungen und den Timesheet-Workflow in ERPNext prüfen.",
+            ),
         };
         return Err(format!(
             "ERPNext HTTP {} ({kind}): {explanation}",
@@ -160,6 +161,33 @@ async fn request(
         ));
     }
     Ok(body)
+}
+
+/// The message ERPNext shows its own users for a rejected request, as plain text.
+fn server_message(body: &Value) -> Option<String> {
+    let raw: Vec<String> = serde_json::from_str(body.get("_server_messages")?.as_str()?).ok()?;
+    let messages: Vec<Value> = raw.iter().filter_map(|m| serde_json::from_str(m).ok()).collect();
+    // Earlier entries may only be warnings.
+    let rejected = |m: &&Value| m.get("raise_exception").is_some_and(|v| v == &json!(1) || v == &json!(true));
+    let html = messages.iter().rfind(rejected).or(messages.last())?.get("message")?.as_str()?;
+    let mut text = String::new();
+    let mut in_tag = false;
+    for c in html.chars() {
+        match c {
+            '<' => in_tag = true,
+            '>' if in_tag => {
+                in_tag = false;
+                text.push(' ');
+            }
+            _ if !in_tag => text.push(c),
+            _ => (),
+        }
+    }
+    for (entity, plain) in [("&nbsp;", " "), ("&lt;", "<"), ("&gt;", ">"), ("&quot;", "\""), ("&#39;", "'"), ("&amp;", "&")] {
+        text = text.replace(entity, plain);
+    }
+    let text = text.split_whitespace().collect::<Vec<_>>().join(" ").replace(" .", ".");
+    (!text.is_empty()).then(|| text.chars().take(300).collect())
 }
 
 async fn logged_user(connection: &Connection, authorization: &str) -> Result<String, String> {
@@ -335,6 +363,15 @@ mod tests {
         ] {
             assert!(server_url(invalid).is_err(), "{invalid}");
         }
+    }
+    #[test]
+    fn reads_the_reason_of_a_rejected_request() {
+        let warning = json!({"message": "Nur ein Hinweis"}).to_string();
+        let error = json!({"message": "Row 3: Activity Type <strong>Dev &amp; Ops</strong> is disabled", "raise_exception": 1}).to_string();
+        let body = json!({"exc": "Traceback", "_server_messages": json!([error, warning]).to_string()});
+        assert_eq!(server_message(&body).unwrap(), "Row 3: Activity Type Dev & Ops is disabled");
+        assert_eq!(server_message(&json!({"exc": "Traceback"})), None);
+        assert_eq!(server_message(&json!({"_server_messages": "kaputt"})), None);
     }
     #[test]
     fn restricts_api_surface() {
