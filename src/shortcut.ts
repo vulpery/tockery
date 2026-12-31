@@ -1,4 +1,5 @@
 import { invoke } from '@tauri-apps/api/core';
+import type { AppState } from './model';
 import { store } from './store';
 
 type Keys = Pick<KeyboardEvent, 'key' | 'code' | 'ctrlKey' | 'altKey' | 'shiftKey' | 'metaKey'>;
@@ -17,8 +18,28 @@ export function shortcutLabel(shortcut: string, isMac = mac()): string {
   return shortcut.split('+').map(part => part === 'Super' ? (isMac ? 'Cmd' : 'Win') : names[part] ?? part.replace(/^(Key|Digit)/, '').replace('Numpad', 'Num ')).join(' + ');
 }
 
-export const registerShortcut = (shortcut: string | null) => invoke('set_shortcut', { shortcut });
-export async function saveShortcut(shortcut: string | null) {
-  await registerShortcut(shortcut);
-  await store.update(s => ({ ...s, shortcut }));
+export type ShortcutAction = 'timer' | 'window';
+const fields = { timer: 'shortcut', window: 'windowShortcut' } as const;
+const actions = ['timer', 'window'] as const;
+export const shortcutOf = (s: AppState, action: ShortcutAction) => s[fields[action]];
+const register = (action: ShortcutAction, shortcut: string | null) => invoke('set_shortcut', { action, shortcut });
+
+/** Activates the saved shortcuts. One that is taken does not keep the other from working. */
+export async function registerShortcuts() {
+  const failed: string[] = [];
+  for (const action of actions) {
+    const shortcut = shortcutOf(store.get(), action);
+    try { await register(action, shortcut); }
+    catch (error) { failed.push(`${shortcut && shortcutLabel(shortcut)}: ${error}`); }
+  }
+  if (failed.length) throw new Error(failed.join(' '));
+}
+/** The saved shortcuts would run their action while a new one is recorded. */
+export async function pauseShortcuts() {
+  for (const action of actions) await register(action, null);
+}
+export async function saveShortcut(action: ShortcutAction, shortcut: string | null) {
+  if (shortcut && actions.some(other => other !== action && shortcutOf(store.get(), other) === shortcut)) throw new Error('Dieses Tastenkürzel verwendest du in Tockery schon.');
+  await register(action, shortcut);
+  await store.update(s => ({ ...s, [fields[action]]: shortcut }));
 }
