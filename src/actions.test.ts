@@ -50,26 +50,27 @@ test('timer survives a reload and becomes an entry', async () => {
   expect(store.get().timer).toBeNull();
   expect(store.get().entries).toMatchObject([{ ...fields, status: 'local' }]);
 });
-test('rejects a missing project and overlaps', async () => {
+test('rejects a missing project but allows overlapping and future entries', async () => {
   await expect(startTimer({ ...fields, project: '' })).rejects.toThrow('Projekt');
   await saveEntry(fields, { start: base, end: base + hour });
-  await expect(saveEntry(fields, { start: base + 1000, end: base + 2 * hour })).rejects.toThrow('überschneidet');
-  expect(store.get().entries).toHaveLength(1);
+  await saveEntry(fields, { start: base + 1000, end: base + 2 * hour });
+  await saveEntry(fields, { start: base + 24 * hour, end: base + 25 * hour });
+  expect(store.get().entries).toHaveLength(3);
 });
-test('manual entries may not overlap the running timer', async () => {
+test('manual entries may overlap the running timer', async () => {
   await reset({ timer: { ...fields, start: base, scope: 'local' } });
-  await expect(saveEntry(fields, { start: base, end: base + hour })).rejects.toThrow('laufenden Timer');
+  await saveEntry(fields, { start: base, end: base + hour });
+  expect(store.get().entries).toHaveLength(1);
 });
 test('parses durations', () => {
   expect(['1:30', '1:30:15', '1,5', '90'].map(parseDuration)).toEqual([5400000, 5415000, 5400000, 5400000]);
   for (const text of ['', '0', '1:75', 'abc', '-5']) expect(() => parseDuration(text)).toThrow('Dauer');
 });
-test('changing the running duration moves the start without overlapping entries', async () => {
+test('changing the running duration moves the start', async () => {
   await saveEntry(fields, { start: base, end: base + hour });
   await startTimer(fields);
   await setTimerDuration(2 * hour);
   expect(Math.abs(Date.now() - 2 * hour - store.get().timer!.start)).toBeLessThan(2000);
-  await expect(setTimerDuration(9.5 * hour)).rejects.toThrow('überschneidet');
 });
 test('creates, updates and deletes in ERPNext', async () => {
   await reset(connected);
@@ -138,12 +139,10 @@ test('switches from the running timer to another activity without a gap or overl
   expect(recentProjects).toEqual(['P2', 'P1']);
 });
 test('keeps the running timer when the switch is not possible', async () => {
-  await saveEntry(fields, { start: base, end: base + hour });
   await store.update(s => ({ ...s, timer: { ...fields, start: base, scope: 'local' } }));
-  await expect(stopTimer(undefined, fields)).rejects.toThrow('überschneidet');
   await expect(stopTimer(undefined, { ...fields, project: 'weg' })).rejects.toThrow('verfügbares Projekt');
   expect(store.get().timer?.start).toBe(base);
-  expect(store.get().entries).toHaveLength(1);
+  expect(store.get().entries).toHaveLength(0);
 });
 test('stopping and starting within one second does not overlap', async () => {
   await startTimer(fields);

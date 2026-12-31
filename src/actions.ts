@@ -85,7 +85,7 @@ export async function stopTimer(override?: Fields & Times, next?: Fields) {
     if (!s.timer) throw new Error('Es läuft kein Timer.');
     const times = override ?? { start: s.timer.start, end: Math.max(second(Date.now()), s.timer.start + 1000) };
     const entry = newEntry(s, override ?? s.timer, { start: times.start, end: times.end });
-    validateEntry(entry, entriesOf(s));
+    validateEntry(entry);
     const stopped: AppState = { ...s, timer: null, entries: [...s.entries, entry], draft: { ...fieldsOf(entry), description: '' }, recentProjects: recent(s, entry.project) };
     if (!next) return stopped;
     return { ...stopped, timer: { ...fieldsOf(next), start: nextStart(stopped), scope: scopeOf(s) }, draft: fieldsOf(next), recentProjects: recent(stopped, next.project) };
@@ -96,7 +96,7 @@ export async function setTimerDuration(ms: number): Promise<unknown> {
   const { timer } = store.get();
   if (timer?.shared) {
     const end = second(Date.now());
-    validateEntry({ ...timer, start: end - ms, end }, entriesOf(store.get()));
+    validateEntry({ ...timer, start: end - ms, end });
     return editSharedTimer({ start: end - ms });
   }
   return store.update(s => {
@@ -104,7 +104,7 @@ export async function setTimerDuration(ms: number): Promise<unknown> {
     if (s.timer.shared) throw new Error('Der Timer hat sich geändert. Bitte erneut versuchen.');
     const end = second(Date.now());
     const timer = { ...s.timer, start: end - ms };
-    validateEntry({ ...timer, end }, entriesOf(s));
+    validateEntry({ ...timer, end });
     return { ...s, timer };
   });
 }
@@ -121,8 +121,7 @@ export function saveEntry(fields: Fields, times: Times, id?: string) {
     const previous = id ? findEditable(s, id) : undefined;
     const base = newEntry(s, fields, times);
     const entry: Entry = previous ? { ...base, id: previous.id, scope: previous.scope, remote: previous.remote, moving: previous.moving } : base;
-    validateEntry(entry, entriesOf(s), id);
-    if (s.timer && entry.end > s.timer.start) throw new Error('Dieser Zeitraum überschneidet sich mit dem laufenden Timer.');
+    validateEntry(entry);
     return { ...s, entries: previous ? s.entries.map(e => e.id === id ? entry : e) : [...s.entries, entry], recentProjects: recent(s, entry.project) };
   });
 }

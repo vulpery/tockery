@@ -11,6 +11,7 @@ export function Reports({ state }: ViewProps) {
   const [anchor, setAnchor] = useState(today);
   const days = weekDays(anchor);
   const all = entriesOf(state);
+  const last = dayKey(Math.max(Date.now(), ...all.map(e => e.start)));
   const totals = days.map(day => totalFor(all, day));
   const total = totals.reduce((a, b) => a + b, 0);
   const max = Math.max(...totals, 1);
@@ -23,7 +24,7 @@ export function Reports({ state }: ViewProps) {
     <header className="bar">
       <Button variant="ghost" size="icon-sm" className="icon" aria-label={t('Vorherige Woche')} onClick={() => setAnchor(shiftDay(anchor, -7))}><ChevronLeft size={18} /></Button>
       <h1>{short(days[0], { day: 'numeric', month: 'short' })} – {short(days[6], { day: 'numeric', month: 'short', year: 'numeric' })}</h1>
-      <Button variant="ghost" size="icon-sm" className="icon" aria-label={t('Nächste Woche')} disabled={days.includes(today)} onClick={() => setAnchor(shiftDay(anchor, 7))}><ChevronRight size={18} /></Button>
+      <Button variant="ghost" size="icon-sm" className="icon" aria-label={t('Nächste Woche')} disabled={days[6] >= last} onClick={() => setAnchor(shiftDay(anchor, 7))}><ChevronRight size={18} /></Button>
       <span className="sum">{duration(total)} <small>{t('Std.')}</small></span>
     </header>
     <ol className="week" aria-label={t('Stunden pro Tag')}>{days.map((day, i) => <li key={day} className={day === today ? 'today' : ''}>

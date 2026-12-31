@@ -1,5 +1,5 @@
 import { getDoc, isGone, listAll, lostRace, openTimerRow, remoteEntry, TIMER_NOTE_PREFIX, transport, type Row, type Timesheet, type Transport } from './erp';
-import { type AppState, type Entry, type Fields, type RunningTimer, fromServerTime, scopeOf, sharedTimerEnabled, toServerTime, validateEntry, entriesOf } from './model';
+import { type AppState, type Entry, type Fields, type RunningTimer, fromServerTime, scopeOf, sharedTimerEnabled, toServerTime, validateEntry } from './model';
 import { store } from './store';
 
 /** Starts this close together are one simultaneous start on two devices. */
@@ -187,7 +187,7 @@ export async function stopSharedTimer(api: Transport = transport): Promise<void>
     if (openTimerRow(doc, row)) {
       const start = fromServerTime(row.from_time, s.timezone);
       const end = Math.max(Math.floor(Date.now() / 1000) * 1000, start + 1000);
-      validateEntry({ project: row.project ?? '', activity: row.activity_type ?? '', start, end }, entriesOf(s));
+      validateEntry({ project: row.project ?? '', activity: row.activity_type ?? '', start, end });
       row.to_time = toServerTime(end, s.timezone);
       fromServerTime(row.to_time, s.timezone);
       row.completed = 1;

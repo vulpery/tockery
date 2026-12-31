@@ -11,6 +11,10 @@ test('finds gaps between entries and up to now or the running timer', () => {
   expect(gaps(entries, at(16), at(15))).toEqual([{ start: at(12), end: at(13) }, { start: at(14), end: at(15) }]);
   expect(gaps(entries, at(16), at(14))).toEqual([{ start: at(12), end: at(13) }]);
 });
+test('reports no gap in the future', () => {
+  expect(gaps([entry(at(9), at(10)), entry(at(18), at(19))], at(12))).toEqual([{ start: at(10), end: at(12) }]);
+  expect(gaps([entry(at(18), at(19))], at(12))).toEqual([]);
+});
 test('reports no gap without entries or behind an entry that covers others', () => {
   expect(gaps([], at(16))).toEqual([]);
   expect(gaps([entry(at(9), at(15)), entry(at(10), at(11))], at(15))).toEqual([]);

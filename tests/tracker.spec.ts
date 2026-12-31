@@ -46,7 +46,7 @@ test('persists a running timer and supports editing, resuming and deleting entri
   await expect(page.locator('.entries > li')).toHaveCount(1);
 });
 
-test('rejects overlapping manual entries and reports valid entries', async ({ page }) => {
+test('warns about overlapping and future entries and saves them', async ({ page }) => {
   await page.clock.setFixedTime(new Date(2026, 11, 22, 16, 0));
   await open(page);
   await page.getByRole('button', { name: 'Nachtragen', exact: true }).click();
@@ -64,11 +64,14 @@ test('rejects overlapping manual entries and reports valid entries', async ({ pa
   await page.getByRole('option', { name: /Internes/ }).click();
   await dialog.getByLabel('Von', { exact: true }).fill('14:00');
   await dialog.getByLabel('Bis', { exact: true }).fill('15:00');
+  await expect(dialog.getByRole('status')).toHaveText('Überschneidet sich mit „Entwicklung“ (13:00 – 14:30).');
+  await dialog.getByLabel('Bis', { exact: true }).fill('17:00');
+  await expect(dialog.getByRole('status')).toContainText('Liegt in der Zukunft.');
+  await dialog.getByLabel('Bis', { exact: true }).fill('15:00');
   await dialog.getByRole('button', { name: 'Speichern' }).click();
-  await expect(dialog.getByRole('alert')).toContainText('überschneidet');
-  await dialog.getByRole('button', { name: 'Abbrechen' }).click();
+  await expect(page.locator('.entries > li')).toHaveCount(2);
   await page.getByRole('button', { name: 'Auswertung', exact: true }).click();
-  await expect(page.locator('.sum')).toContainText('01:30');
+  await expect(page.locator('.sum')).toContainText('02:30');
   await expect(page.getByRole('row')).toContainText('Internes');
 });
 
@@ -233,7 +236,7 @@ test('picks the day from the calendar and types or picks times', async ({ page }
   await dialog.getByRole('combobox', { name: 'Projekt', exact: true }).click();
   await page.getByRole('option', { name: /Tockery/ }).click();
   await dialog.getByLabel('Datum').click();
-  await expect(page.getByRole('button', { name: /23\. Dezember/ })).toBeDisabled();
+  await expect(page.getByRole('button', { name: /23\. Dezember/ })).toBeEnabled();
   await page.getByRole('button', { name: /17\. Dezember/ }).click();
   await expect(dialog.getByLabel('Datum')).toContainText('17. Dez. 2026');
   const from = dialog.getByLabel('Von', { exact: true });
@@ -278,4 +281,25 @@ test.describe('in English', () => {
     await page.reload();
     await expect(page.getByRole('button', { name: 'Auswertung' })).toBeVisible();
   });
+});
+
+test('plans a future entry and finds it in the report', async ({ page }) => {
+  await page.clock.setFixedTime(new Date(2026, 11, 22, 16, 0));
+  await open(page);
+  await page.getByRole('button', { name: 'Nachtragen', exact: true }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('combobox', { name: 'Projekt', exact: true }).click();
+  await page.getByRole('option', { name: /Internes/ }).click();
+  await dialog.getByLabel('Datum').click();
+  await page.getByRole('button', { name: /29\. Dezember/ }).click();
+  await dialog.getByLabel('Von', { exact: true }).fill('9:00');
+  await dialog.getByLabel('Bis', { exact: true }).fill('10:00');
+  await expect(dialog.getByRole('status')).toHaveText('Liegt in der Zukunft.');
+  await dialog.getByRole('button', { name: 'Speichern' }).click();
+  await page.getByRole('button', { name: 'Auswertung', exact: true }).click();
+  await expect(page.locator('.sum')).toContainText('00:00');
+  const next = page.getByRole('button', { name: 'Nächste Woche' });
+  await next.click();
+  await expect(page.locator('.sum')).toContainText('01:00');
+  await expect(next).toBeDisabled();
 });

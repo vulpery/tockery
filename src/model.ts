@@ -104,7 +104,7 @@ const MIN_GAP = 5 * 60000;
 export function dayGaps(entries: Entry[], timer: AppState['timer'], day: string, now: number): { start: number; end: number }[] {
   const [from, to] = dayBounds(day);
   const limit = Math.min(now, timer?.start ?? now, to);
-  const busy = entries.filter(e => e.remote?.docstatus !== 2 && inRange(e, from, to) > 0).sort((a, b) => a.start - b.start);
+  const busy = entries.filter(e => e.remote?.docstatus !== 2 && e.start < limit && inRange(e, from, to) > 0).sort((a, b) => a.start - b.start);
   const gaps: { start: number; end: number }[] = [];
   let free = busy[0]?.start ?? limit;
   for (const { start, end } of [...busy, { start: limit, end: limit }]) {
@@ -136,11 +136,13 @@ export function shiftClock(clock: string, minutes: number): string {
   const total = (h * 60 + m + minutes + 1440) % 1440;
   return `${String(Math.floor(total / 60)).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`;
 }
-export function validateEntry(entry: Pick<Entry, 'project' | 'activity' | 'start' | 'end'>, entries: Entry[], exclude?: string): void {
+export function validateEntry(entry: Pick<Entry, 'project' | 'activity' | 'start' | 'end'>): void {
   if (!entry.project || !entry.activity) throw new Error('Bitte Projekt und Tätigkeit auswählen.');
   if (!Number.isFinite(entry.start) || !Number.isFinite(entry.end) || entry.end <= entry.start) throw new Error('Das Ende muss nach dem Beginn liegen.');
-  if (entry.end > Date.now() + CLOCK_TOLERANCE) throw new Error('Zeiten dürfen nicht in der Zukunft liegen.');
-  if (entries.some(e => e.id !== exclude && e.status !== 'deleting' && e.remote?.docstatus !== 2 && e.start < entry.end && e.end > entry.start)) throw new Error('Dieser Zeitraum überschneidet sich mit einem vorhandenen Eintrag.');
+}
+/** Entries that share time with the given period. ERPNext decides whether that is allowed. */
+export function overlapping(entries: Entry[], { start, end }: Pick<Entry, 'start' | 'end'>, exclude?: string): Entry[] {
+  return entries.filter(e => e.id !== exclude && e.status !== 'deleting' && e.remote?.docstatus !== 2 && e.start < end && e.end > start).sort((a, b) => a.start - b.start);
 }
 export function editable(e: Entry, user?: string): boolean {
   return !['uncertain', 'conflict', 'deleting'].includes(e.status) && (!e.remote || (e.remote.docstatus === 0 && !e.remote.locked && e.remote.owner === user));

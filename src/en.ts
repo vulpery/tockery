@@ -72,8 +72,9 @@ export const en: Record<string, string> = {
   // Errors
   'Bitte Projekt und Tätigkeit auswählen.': 'Please choose a project and an activity.', 'Bitte ein verfügbares Projekt und eine Tätigkeit auswählen.': 'Please choose an available project and an activity.',
   'Bitte Zeiten wie 9:30 oder 930 angeben.': 'Please enter times like 9:30 or 930.', 'Bitte eine Dauer wie 1:30, 1,5 (Stunden) oder 90 (Minuten) angeben.': 'Please enter a duration like 1:30, 1.5 (hours) or 90 (minutes).',
-  'Das Ende muss nach dem Beginn liegen.': 'The end must be after the start.', 'Zeiten dürfen nicht in der Zukunft liegen.': 'Times cannot be in the future.',
-  'Dieser Zeitraum überschneidet sich mit dem laufenden Timer.': 'This period overlaps with the running timer.', 'Dieser Zeitraum überschneidet sich mit einem vorhandenen Eintrag.': 'This period overlaps with an existing entry.',
+  'Das Ende muss nach dem Beginn liegen.': 'The end must be after the start.',
+  'Überschneidet sich mit {names}.': 'Overlaps with {names}.', 'Überschneidet sich mit {names} und {count} weiteren.': 'Overlaps with {names} and {count} more.', 'Überschneidet sich mit dem laufenden Timer.': 'Overlaps with the running timer.',
+  'Liegt in der Zukunft.': 'Is in the future.', 'ERPNext kann das je nach Einstellung ablehnen.': 'ERPNext may reject this depending on its settings.',
   'Dieser Eintrag kann nicht mehr bearbeitet werden.': 'This entry can no longer be edited.', 'Dieser Eintrag wird gerade übertragen. Bitte kurz warten.': 'This entry is being uploaded. Please wait a moment.',
   'Es läuft bereits ein Timer.': 'A timer is already running.', 'Es läuft kein Timer.': 'No timer is running.', 'Es läuft kein gemeinsamer Timer.': 'No shared timer is running.', 'Der Timer hat sich geändert. Bitte erneut versuchen.': 'The timer has changed. Please try again.',
   'Der gemeinsame Timer wurde aktiviert. Bitte erneut starten.': 'The shared timer was enabled. Please start again.', 'Der Arbeitsbereich oder Timer hat sich geändert.': 'The workspace or timer has changed.',
