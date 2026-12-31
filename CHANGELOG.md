@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.3.0](https://github.com/vulpery/tockery/compare/v1.2.0...v1.3.0) (2026-12-31)
+
+### Features
+
+* Add English User Interface ([d8c0066](https://github.com/vulpery/tockery/commit/d8c0066057f71b0a95c33a0bcae7e334f7a1854b))
+* Add macOS Build To Releases ([e644f54](https://github.com/vulpery/tockery/commit/e644f54f26ca041b257a20e0f84563ec9e97a856))
+
 ## [1.2.0](https://github.com/vulpery/tockery/compare/v1.1.0...v1.2.0) (2026-12-31)
 
 ### Features
