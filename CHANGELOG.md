@@ -1,5 +1,11 @@
 # Changelog
 
+## [1.4.0-beta.1](https://github.com/vulpery/tockery/compare/v1.3.0...v1.4.0-beta.1) (2026-12-31)
+
+### Features
+
+* [#66](https://github.com/vulpery/tockery/issues/66) Allow Overlapping And Future Entries ([#67](https://github.com/vulpery/tockery/issues/67)) ([d26bcd5](https://github.com/vulpery/tockery/commit/d26bcd50bce225c96b764212fd4c206a08d90494))
+
 ## [1.3.0](https://github.com/vulpery/tockery/compare/v1.2.0...v1.3.0) (2026-12-31)
 
 ### Features
