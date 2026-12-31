@@ -116,6 +116,14 @@ output { color: var(--muted); font-size: clamp(34px, 4vw, 46px); font-weight: 65
 .band-track .band-gap:hover { background: repeating-linear-gradient(-45deg, #f49b5466 0 4px, transparent 4px 8px); }
 .gaps { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-variant-numeric: tabular-nums; }
 .time-column { position: relative; display: grid; gap: 2px; width: 64px; height: 216px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; font-variant-numeric: tabular-nums; }
+.titlebar { position: fixed; z-index: 60; inset: 0 0 auto; display: flex; justify-content: flex-end; height: 36px; user-select: none; pointer-events: auto; }
+.titlebar button { display: grid; place-items: center; width: 46px; height: 36px; padding: 0; border: 0; color: var(--text); background: transparent; }
+.titlebar button:hover { background: color-mix(in srgb, currentColor 12%, transparent); }
+.titlebar .close:hover { color: #fff; background: #c42b1c; }
+/* The content scrolls below the title bar, so its scrollbar never touches the window controls. */
+.own-titlebar .app { height: 100vh; min-height: 0; }
+.own-titlebar .app > main { height: calc(100vh - 36px); max-width: none; margin: 36px 0 0; padding-top: 10px; padding-inline: max(34px, calc((100% - 1092px) / 2)); overflow-y: auto; }
+.own-titlebar .app > nav { padding-top: 34px; }
 .mini-tracker { display: flex; align-items: center; gap: 12px; height: 100vh; max-width: none; margin: 0; padding: 0 8px 0 12px; overflow: hidden; color: var(--text); background: var(--logo-navy); border: 1px solid #34425a; user-select: none; cursor: default; }
 .mini-tracker button { display: grid; place-items: center; padding: 0; border: 0; border-radius: 6px; cursor: pointer; }
 .mini-tracker button:focus-visible { outline: 2px solid var(--logo-cream); outline-offset: 1px; }
@@ -199,6 +207,9 @@ dd { margin: 0; overflow-wrap: anywhere; }
 }
 @media (max-width: 760px) {
   .app { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr; min-height: 100dvh; }
+  .own-titlebar .app > nav { padding-top: 40px; }
+  .own-titlebar .app { grid-template-rows: auto minmax(0, 1fr); }
+  .own-titlebar .app > main { height: auto; margin-top: 0; padding: 20px 13px 88px; }
   .app > nav {
     position: static; height: auto; flex-direction: row; align-items: center; justify-content: space-between;
     border-right: 0; border-bottom: 1px solid var(--line);
