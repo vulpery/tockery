@@ -96,7 +96,7 @@ test('records, rejects and removes the global shortcut', async ({ page }) => {
   await connect(page);
   await page.goto('/');
   await page.getByRole('navigation').getByRole('button', { name: 'Einstellungen' }).click();
-  const field = page.getByLabel('Timer starten und stoppen');
+  const field = page.getByLabel('Timer starten und stoppen', { exact: true });
   await field.click();
   await page.keyboard.press('Control+Alt+t');
   await expect(page.getByRole('alert')).toContainText('belegt');
@@ -107,7 +107,7 @@ test('records, rejects and removes the global shortcut', async ({ page }) => {
   await page.keyboard.press('Control+Alt+Space');
   await expect(field).toHaveText('Strg + Alt + Leertaste');
   await expect(page.getByRole('alert')).toHaveCount(0);
-  await page.getByRole('button', { name: 'Entfernen' }).click();
+  await page.getByRole('button', { name: 'Tastenkürzel entfernen' }).click();
   await expect(field).toHaveText('Tastenkürzel festlegen');
 });
 
@@ -119,4 +119,23 @@ test('switches the launch at login', async ({ page }) => {
   await expect(autostart).not.toBeChecked();
   await autostart.check();
   await autostart.uncheck();
+});
+
+test('keeps the shortcuts for the timer and the window apart', async ({ page }) => {
+  await connect(page);
+  await page.goto('/');
+  await page.getByRole('navigation').getByRole('button', { name: 'Einstellungen' }).click();
+  const timer = page.getByLabel('Timer starten und stoppen', { exact: true });
+  const window = page.getByLabel('Tockery ein- und ausblenden', { exact: true });
+  await timer.click();
+  await page.keyboard.press('Control+Alt+Space');
+  await expect(timer).toHaveText('Strg + Alt + Leertaste');
+  await window.click();
+  await page.keyboard.press('Control+Alt+Space');
+  await expect(page.getByRole('alert')).toContainText('verwendest du in Tockery schon');
+  await window.click();
+  await page.keyboard.press('Control+Alt+o');
+  await expect(window).toHaveText('Strg + Alt + O');
+  await expect(timer).toHaveText('Strg + Alt + Leertaste');
+  await expect(page.getByRole('alert')).toHaveCount(0);
 });

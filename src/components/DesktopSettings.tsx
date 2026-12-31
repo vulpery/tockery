@@ -5,33 +5,33 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Label } from '@/components/ui/label';
 import { errorText } from '../actions';
 import type { AppState } from '../model';
-import { readShortcut, registerShortcut, saveShortcut, shortcutLabel } from '../shortcut';
+import { pauseShortcuts, readShortcut, registerShortcuts, saveShortcut, shortcutLabel, type ShortcutAction } from '../shortcut';
 
-function ShortcutField({ shortcut }: { shortcut: string | null }) {
+function ShortcutField({ action, label, shortcut }: { action: ShortcutAction; label: string; shortcut: string | null }) {
+  const id = `s-shortcut-${action}`;
   const [recording, setRecording] = useState(false);
   const [error, setError] = useState('');
-  // The current shortcut would toggle the timer while a new one is recorded.
-  const record = () => { setRecording(true); setError(''); void registerShortcut(null).catch(() => {}); };
-  const cancel = () => { if (recording) { setRecording(false); registerShortcut(shortcut).catch(e => setError(errorText(e))); } };
-  const save = (next: string | null) => {
+  const record = () => { setRecording(true); setError(''); void pauseShortcuts().catch(() => {}); };
+  const cancel = () => { if (recording) { setRecording(false); registerShortcuts().catch(e => setError(errorText(e))); } };
+  const save = async (next: string | null) => {
     setRecording(false); setError('');
-    saveShortcut(next).catch(e => { setError(errorText(e)); void registerShortcut(shortcut).catch(() => {}); });
+    try { await saveShortcut(action, next); } catch (e) { setError(errorText(e)); }
+    await registerShortcuts().catch(e => setError(current => current || errorText(e)));
   };
   return <>
-    <Label htmlFor="s-shortcut">Timer starten und stoppen</Label>
+    <Label htmlFor={id}>{label}</Label>
     <div className="actions">
-      <Button id="s-shortcut" variant="outline" className="min-w-52" aria-pressed={recording} aria-describedby="s-shortcut-hint" onClick={() => recording ? cancel() : record()} onBlur={cancel}
+      <Button id={id} variant="outline" className="min-w-52" aria-pressed={recording} aria-describedby="s-shortcut-hint" onClick={() => recording ? cancel() : record()} onBlur={cancel}
         onKeyDown={e => {
           if (!recording) return;
           if (e.key === 'Tab') return;
           e.preventDefault();
           if (e.key === 'Escape') { cancel(); return; }
           const next = readShortcut(e.nativeEvent);
-          if (next) save(next);
+          if (next) void save(next);
         }}>{recording ? 'Tasten drücken …' : shortcut ? shortcutLabel(shortcut) : 'Tastenkürzel festlegen'}</Button>
-      {shortcut && !recording && <Button variant="ghost" onClick={() => save(null)}>Entfernen</Button>}
+      {shortcut && !recording && <Button variant="ghost" aria-label={`${label}: Tastenkürzel entfernen`} onClick={() => void save(null)}>Entfernen</Button>}
     </div>
-    <p className="muted" id="s-shortcut-hint">Funktioniert auch, wenn Tockery im Hintergrund läuft. Mindestens Strg, Alt oder {/Macintosh/.test(navigator.userAgent) ? 'Cmd' : 'Win'} mit einer weiteren Taste, zum Beispiel Strg + Alt + T.</p>
     {error && <p className="problem" role="alert">{error}</p>}
   </>;
 }
@@ -55,6 +55,9 @@ function AutostartField() {
 export function DesktopSettings({ state }: { state: AppState }) {
   return <Card className="mb-4"><CardHeader><CardTitle>Desktop</CardTitle></CardHeader><CardContent>
     <AutostartField />
-    <ShortcutField shortcut={state.shortcut} />
+    <h3 className="mt-5 font-semibold">Systemweite Tastenkürzel</h3>
+    <ShortcutField action="timer" label="Timer starten und stoppen" shortcut={state.shortcut} />
+    <ShortcutField action="window" label="Tockery ein- und ausblenden" shortcut={state.windowShortcut} />
+    <p className="muted" id="s-shortcut-hint">Funktionieren auch, wenn Tockery im Hintergrund läuft. Mindestens Strg, Alt oder {/Macintosh/.test(navigator.userAgent) ? 'Cmd' : 'Win'} mit einer weiteren Taste, zum Beispiel Strg + Alt + T.</p>
   </CardContent></Card>;
 }
