@@ -224,3 +224,30 @@ test('suggests earlier activities in the tracker and the dialog', async ({ page 
   await options.click();
   await expect(dialog.getByLabel('Beschreibung')).toHaveValue('Suche einbauen');
 });
+
+test('picks the day from the calendar and types or picks times', async ({ page }) => {
+  await page.clock.setFixedTime(new Date(2026, 11, 22, 16, 0));
+  await open(page);
+  await page.getByRole('button', { name: 'Nachtragen', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Zeit nachtragen' });
+  await dialog.getByRole('combobox', { name: 'Projekt', exact: true }).click();
+  await page.getByRole('option', { name: /Tockery/ }).click();
+  await dialog.getByLabel('Datum').click();
+  await expect(page.getByRole('button', { name: /23\. Dezember/ })).toBeDisabled();
+  await page.getByRole('button', { name: /17\. Dezember/ }).click();
+  await expect(dialog.getByLabel('Datum')).toContainText('17. Dez. 2026');
+  const from = dialog.getByLabel('Von', { exact: true });
+  await from.fill('930');
+  await from.press('Tab');
+  await expect(from).toHaveValue('09:30');
+  await from.press('ArrowUp');
+  await expect(from).toHaveValue('09:35');
+  await dialog.getByRole('button', { name: 'Bis: Uhrzeit auswählen' }).click();
+  await page.getByRole('button', { name: '11 Uhr' }).click();
+  await page.getByRole('button', { name: '15 Minuten' }).click();
+  await expect(dialog.getByLabel('Bis', { exact: true })).toHaveValue('11:15');
+  await expect(dialog.getByText('Dauer 01:40')).toBeVisible();
+  await dialog.getByRole('button', { name: 'Speichern' }).click();
+  await expect(page.getByRole('heading', { name: /17\. Dezember/ })).toBeVisible();
+  await expect(page.locator('.entries .range')).toHaveText('09:35 – 11:15');
+});

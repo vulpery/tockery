@@ -33,6 +33,8 @@ export const stateSchema = z.object({
   onboarded: z.boolean().default(false),
   /** Global shortcut that toggles the timer, desktop only. */
   shortcut: z.string().nullable().default(null),
+  /** Global shortcut that shows or hides the window, desktop only. */
+  windowShortcut: z.string().nullable().default(null),
   /** Mini tracker window, desktop only. */
   mini: z.object({ open: z.boolean(), position: z.tuple([z.number(), z.number()]).optional() }).default({ open: false }),
 });
@@ -46,12 +48,12 @@ export type Profile = z.infer<typeof profileSchema>;
 export type Project = z.infer<typeof projectSchema>;
 export type Fields = z.infer<typeof fieldsSchema>;
 export type Entry = z.infer<typeof entrySchema>;
-export const localProjects: Project[] = [{ id: 'local-tockery', name: 'Tockery', customer: 'Vulpery' }, { id: 'local-intern', name: 'Internes', customer: 'Vulpery' }];
+export const localProjects: Project[] = [{ id: 'local-tockery', name: 'Tockery', customer: '' }, { id: 'local-intern', name: 'Internes', customer: '' }];
 export const localActivities = ['Entwicklung', 'Konzeption', 'Besprechung', 'Organisation'];
 export function initialState(): AppState {
   return { version: 1, browserClients: {}, connection: null, profile: null, projects: localProjects, activities: localActivities,
     entries: [], timer: null, sharedTimerScopes: [], workflowStart: {}, draft: { project: '', activity: 'Entwicklung', description: '' }, recentProjects: [], favoriteProjects: {},
-    theme: 'light', timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'Europe/Berlin', lastSync: null, onboarded: false, shortcut: null, mini: { open: false } };
+    theme: 'light', timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'Europe/Berlin', lastSync: null, onboarded: false, shortcut: null, windowShortcut: null, mini: { open: false } };
 }
 export function scopeOf(s: AppState): string { return s.connection && s.profile ? `${s.connection.server}|${s.profile.user}` : 'local'; }
 export function entriesOf(s: AppState): Entry[] { return s.entries.filter(e => e.scope === scopeOf(s) && e.status !== 'deleting'); }
@@ -122,6 +124,17 @@ export function dateInput(ms: number): string {
 }
 /** Entries under one second are rounded up, so quick timer changes may end slightly in the future. */
 export const CLOCK_TOLERANCE = 5000;
+/** Accepts 9, 930, 9:30 and 9.30 and returns HH:MM, or null if it is not a time. */
+export function parseClock(text: string): string | null {
+  const match = /^(\d{1,2})(?:[:., ]?(\d{2}))?$/.exec(text.trim());
+  if (!match || Number(match[1]) > 23 || Number(match[2] ?? 0) > 59) return null;
+  return `${match[1].padStart(2, '0')}:${match[2] ?? '00'}`;
+}
+export function shiftClock(clock: string, minutes: number): string {
+  const [h, m] = clock.split(':').map(Number);
+  const total = (h * 60 + m + minutes + 1440) % 1440;
+  return `${String(Math.floor(total / 60)).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`;
+}
 export function validateEntry(entry: Pick<Entry, 'project' | 'activity' | 'start' | 'end'>, entries: Entry[], exclude?: string): void {
   if (!entry.project || !entry.activity) throw new Error('Bitte Projekt und Tätigkeit auswählen.');
   if (!Number.isFinite(entry.start) || !Number.isFinite(entry.end) || entry.end <= entry.start) throw new Error('Das Ende muss nach dem Beginn liegen.');

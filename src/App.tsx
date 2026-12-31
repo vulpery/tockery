@@ -12,7 +12,7 @@ import { pendingCount } from './erp';
 import { miniState, moveMini, sendMini, showMini, toggleMini } from './mini';
 import { duration, scopeOf, sharedTimerEnabled, type AppState, type Fields } from './model';
 import { desktop, native, store } from './store';
-import { registerShortcut, shortcutLabel } from './shortcut';
+import { registerShortcuts } from './shortcut';
 import { refreshSharedTimer } from './sharedTimer';
 import { showTimerNotice, timerNotice } from './timerNotification';
 import { trayModel, trayTooltip, updateTray, updateTrayTooltip } from './tray';
@@ -120,8 +120,7 @@ export default function App() {
   const notice = loaded && native ? JSON.stringify(timerNotice(state)) : '';
   useEffect(() => { if (notice) showTimerNotice(JSON.parse(notice)); }, [notice]);
   useEffect(() => {
-    const { shortcut } = store.get();
-    if (loaded && desktop && shortcut) registerShortcut(shortcut).catch(e => setError(`${shortcutLabel(shortcut)}: ${errorText(e)}`));
+    if (loaded && desktop) registerShortcuts().catch(e => setError(errorText(e)));
   }, [loaded]);
   const miniOpen = state.mini.open;
   useEffect(() => { if (loaded && desktop) void run(showMini); }, [loaded, miniOpen, run]);

@@ -9,7 +9,7 @@ const row = (name: string, day: number, hour: number, description: string) => ({
 async function connect(page: Page, extra: Record<string, unknown> = {}, shared = false) {
   const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
   const docs = { 'TS-1': { name: 'TS-1', modified: '1', docstatus: 0, owner: user, employee: 'EMP-1', note: 'TockeryMonth:2026-12|PROJ-1', time_logs: [row('a', 1, 9, 'Konzept'), row('b', 2, 9, 'Umsetzung')] }, ...extra };
-  const state = { version: 1, connection: { server: 'https://erp.example.test', clientId: 'x' }, profile: { user, employee: 'EMP-1', name: 'Anna', company: 'Vulpery' },
+  const state = { version: 1, connection: { server: 'https://erp.example.test', clientId: 'x' }, profile: { user, employee: 'EMP-1', name: 'Anna', company: 'Example Ltd' },
     projects: [{ id: 'PROJ-1', name: 'Webseite', customer: 'Kunde' }], activities: ['Entwicklung'], entries: [], timer: null, draft: { project: '', activity: 'Entwicklung', description: '' },
     recentProjects: [], theme: 'light', timezone, lastSync: null, onboarded: true, sharedTimerScopes: shared ? [`https://erp.example.test|${user}`] : [] };
   await page.addInitScript(({ docs, state }) => {
@@ -96,7 +96,7 @@ test('records, rejects and removes the global shortcut', async ({ page }) => {
   await connect(page);
   await page.goto('/');
   await page.getByRole('navigation').getByRole('button', { name: 'Einstellungen' }).click();
-  const field = page.getByLabel('Timer starten und stoppen');
+  const field = page.getByLabel('Timer starten und stoppen', { exact: true });
   await field.click();
   await page.keyboard.press('Control+Alt+t');
   await expect(page.getByRole('alert')).toContainText('belegt');
@@ -107,7 +107,7 @@ test('records, rejects and removes the global shortcut', async ({ page }) => {
   await page.keyboard.press('Control+Alt+Space');
   await expect(field).toHaveText('Strg + Alt + Leertaste');
   await expect(page.getByRole('alert')).toHaveCount(0);
-  await page.getByRole('button', { name: 'Entfernen' }).click();
+  await page.getByRole('button', { name: 'Tastenkürzel entfernen' }).click();
   await expect(field).toHaveText('Tastenkürzel festlegen');
 });
 
@@ -119,4 +119,23 @@ test('switches the launch at login', async ({ page }) => {
   await expect(autostart).not.toBeChecked();
   await autostart.check();
   await autostart.uncheck();
+});
+
+test('keeps the shortcuts for the timer and the window apart', async ({ page }) => {
+  await connect(page);
+  await page.goto('/');
+  await page.getByRole('navigation').getByRole('button', { name: 'Einstellungen' }).click();
+  const timer = page.getByLabel('Timer starten und stoppen', { exact: true });
+  const window = page.getByLabel('Tockery ein- und ausblenden', { exact: true });
+  await timer.click();
+  await page.keyboard.press('Control+Alt+Space');
+  await expect(timer).toHaveText('Strg + Alt + Leertaste');
+  await window.click();
+  await page.keyboard.press('Control+Alt+Space');
+  await expect(page.getByRole('alert')).toContainText('verwendest du in Tockery schon');
+  await window.click();
+  await page.keyboard.press('Control+Alt+o');
+  await expect(window).toHaveText('Strg + Alt + O');
+  await expect(timer).toHaveText('Strg + Alt + Leertaste');
+  await expect(page.getByRole('alert')).toHaveCount(0);
 });

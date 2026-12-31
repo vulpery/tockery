@@ -1,5 +1,23 @@
 # Changelog
 
+## [1.2.0-beta.2](https://github.com/vulpery/tockery/compare/v1.2.0-beta.1...v1.2.0-beta.2) (2026-12-31)
+
+### Features
+
+* [#64](https://github.com/vulpery/tockery/issues/64) Show And Hide Tockery With A Global Shortcut ([#65](https://github.com/vulpery/tockery/issues/65)) ([6dc42a1](https://github.com/vulpery/tockery/commit/6dc42a1c7aecd45534448f3272015acae98b0ea1))
+
+## [1.2.0-beta.1](https://github.com/vulpery/tockery/compare/v1.1.0...v1.2.0-beta.1) (2026-12-31)
+
+### Features
+
+* [#57](https://github.com/vulpery/tockery/issues/57) Use Calendar And Time Picker In Entry Dialogs ([#59](https://github.com/vulpery/tockery/issues/59)) ([4618f1c](https://github.com/vulpery/tockery/commit/4618f1cb41904cdc7bc9930da56cc1fd69f10833))
+* [#58](https://github.com/vulpery/tockery/issues/58) Integrate Window Controls On Windows ([#62](https://github.com/vulpery/tockery/issues/62)) ([4e5915a](https://github.com/vulpery/tockery/commit/4e5915a42e5e4f086989ab5be5543b724dd1ce18))
+
+### Bug Fixes
+
+* [#55](https://github.com/vulpery/tockery/issues/55) Show The Reason When ERPNext Rejects An Entry ([#56](https://github.com/vulpery/tockery/issues/56)) ([561fab0](https://github.com/vulpery/tockery/commit/561fab0f5dd407d5af6316dd8e068a5692f7d37a))
+* [#60](https://github.com/vulpery/tockery/issues/60) Fix Unreadable Tracker Panel In Light Mode ([#61](https://github.com/vulpery/tockery/issues/61)) ([e5b35cb](https://github.com/vulpery/tockery/commit/e5b35cb36a52cb887fb0e518090670270feba228))
+
 ## [1.1.0](https://github.com/vulpery/tockery/compare/v1.0.0...v1.1.0) (2026-12-30)
 
 ### Features

@@ -1,5 +1,5 @@
 use serde::Deserialize;
-use std::sync::Mutex;
+use std::{collections::HashMap, sync::Mutex};
 use tauri::{
     AppHandle, Emitter, Manager, PhysicalPosition, WebviewUrl, WebviewWindow, WebviewWindowBuilder, Wry,
     image::Image,
@@ -101,35 +101,66 @@ pub fn tray_tooltip(app: AppHandle, text: String) -> Result<(), String> {
     }
 }
 
-#[derive(Default)]
-struct ActiveShortcut(Mutex<Option<Shortcut>>);
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ShortcutAction {
+    Timer,
+    Window,
+}
 
-/// Replaces the shortcut that toggles the timer. A rejected one leaves the previous one active.
+#[derive(Default)]
+struct ActiveShortcuts(Mutex<HashMap<ShortcutAction, Shortcut>>);
+
+/// Brings Tockery to the front, or hides it if it already is.
+fn toggle_main(app: &AppHandle) {
+    let Some(window) = app.get_webview_window("main") else { return };
+    let in_front = window.is_visible().unwrap_or(false)
+        && !window.is_minimized().unwrap_or(false)
+        && window.is_focused().unwrap_or(false);
+    if !in_front {
+        show_main(app);
+    } else if app.tray_by_id(TRAY).is_some() {
+        let _ = window.hide();
+    } else {
+        let _ = window.minimize();
+    }
+}
+
+/// Replaces the shortcut of an action. A rejected one leaves the previous one active.
 #[tauri::command]
-pub fn set_shortcut(app: AppHandle, shortcut: Option<String>) -> Result<(), String> {
+pub fn set_shortcut(app: AppHandle, action: ShortcutAction, shortcut: Option<String>) -> Result<(), String> {
     let next = shortcut
         .map(|text| text.parse::<Shortcut>())
         .transpose()
         .map_err(|_| "Dieses Tastenkürzel wird nicht unterstützt.")?;
-    let state = app.state::<ActiveShortcut>();
+    let state = app.state::<ActiveShortcuts>();
     let mut active = state.0.lock().map_err(|e| e.to_string())?;
-    if *active == next {
+    if active.get(&action) == next.as_ref() {
         return Ok(());
     }
     let shortcuts = app.global_shortcut();
     if let Some(next) = next {
         shortcuts
-            .on_shortcut(next, |app, _, event| {
-                if event.state() == ShortcutState::Pressed {
-                    let _ = app.emit_to("main", "toggle-timer", ());
+            .on_shortcut(next, move |app, _, event| {
+                if event.state() != ShortcutState::Pressed {
+                    return;
+                }
+                match action {
+                    ShortcutAction::Timer => {
+                        let _ = app.emit_to("main", "toggle-timer", ());
+                    }
+                    ShortcutAction::Window => toggle_main(app),
                 }
             })
             .map_err(|_| "Das Tastenkürzel ist schon von einem anderen Programm belegt oder wird vom System nicht zugelassen.")?;
     }
-    if let Some(previous) = active.take() {
+    let previous = match next {
+        Some(next) => active.insert(action, next),
+        None => active.remove(&action),
+    };
+    if let Some(previous) = previous {
         let _ = shortcuts.unregister(previous);
     }
-    *active = next;
     Ok(())
 }
 
@@ -208,7 +239,7 @@ pub async fn show_mini(app: AppHandle, visible: bool, position: Option<(i32, i32
 }
 
 pub fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
-    app.manage(ActiveShortcut::default());
+    app.manage(ActiveShortcuts::default());
     let menu = build_menu(app.handle(), &TrayMenu::default())?;
     let tray = TrayIconBuilder::with_id(TRAY)
         .tooltip("Tockery")
@@ -230,6 +261,11 @@ pub fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
             }
         });
     // Without a tray, keep normal close behavior so the app stays accessible.
+    // The frontend draws the title bar on Windows.
+    #[cfg(windows)]
+    if let Some(window) = app.get_webview_window("main") {
+        window.set_decorations(false)?;
+    }
     let has_tray = tray.build(app).is_ok();
     if !has_tray || !std::env::args().any(|arg| arg == HIDDEN) {
         show_main(app.handle());
