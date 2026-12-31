@@ -122,6 +122,17 @@ export function dateInput(ms: number): string {
 }
 /** Entries under one second are rounded up, so quick timer changes may end slightly in the future. */
 export const CLOCK_TOLERANCE = 5000;
+/** Accepts 9, 930, 9:30 and 9.30 and returns HH:MM, or null if it is not a time. */
+export function parseClock(text: string): string | null {
+  const match = /^(\d{1,2})(?:[:., ]?(\d{2}))?$/.exec(text.trim());
+  if (!match || Number(match[1]) > 23 || Number(match[2] ?? 0) > 59) return null;
+  return `${match[1].padStart(2, '0')}:${match[2] ?? '00'}`;
+}
+export function shiftClock(clock: string, minutes: number): string {
+  const [h, m] = clock.split(':').map(Number);
+  const total = (h * 60 + m + minutes + 1440) % 1440;
+  return `${String(Math.floor(total / 60)).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`;
+}
 export function validateEntry(entry: Pick<Entry, 'project' | 'activity' | 'start' | 'end'>, entries: Entry[], exclude?: string): void {
   if (!entry.project || !entry.activity) throw new Error('Bitte Projekt und Tätigkeit auswählen.');
   if (!Number.isFinite(entry.start) || !Number.isFinite(entry.end) || entry.end <= entry.start) throw new Error('Das Ende muss nach dem Beginn liegen.');
