@@ -15,18 +15,25 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  tests:
+    name: Tests
+    permissions:
+      contents: read
+    uses: ./.github/workflows/test.yml
+
   release:
     name: Semantic Release
+    needs: tests
     if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/develop'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     outputs:
       version: ${{ steps.released.outputs.version }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           fetch-depth: 0
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: "24"
       - run: npm install --global pnpm@11.5.2
@@ -48,7 +55,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           ref: develop
           fetch-depth: 0
@@ -69,10 +76,10 @@ jobs:
     env:
       VERSION: ${{ needs.release.outputs.version }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           ref: v${{ needs.release.outputs.version }}
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: "24"
       - run: npm install --global pnpm@11.5.2
@@ -88,6 +95,7 @@ jobs:
   build-android:
     name: Build Android
     needs: release
+    environment: release
     if: needs.release.outputs.version != ''
     runs-on: ubuntu-24.04
     timeout-minutes: 45
@@ -96,7 +104,7 @@ jobs:
       TOCKERY_MOBILE_LOGIN_HOST: www.vulpery.com
       CERT_SHA256: 0165c42dccae7366abe070e29291ad419aa48c46ca391aaa649b959df733a32d
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           ref: v${{ needs.release.outputs.version }}
       - name: Check signing key
@@ -108,7 +116,7 @@ jobs:
           printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/release.keystore"
           keytool -exportcert -keystore "$RUNNER_TEMP/release.keystore" -alias "$KEYALIAS_NAME" -storepass:env KEYSTORE_PASS -file "$RUNNER_TEMP/cert.der"
           echo "$CERT_SHA256  $RUNNER_TEMP/cert.der" | sha256sum --check
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: "24"
       - run: npm install --global pnpm@11.5.2
