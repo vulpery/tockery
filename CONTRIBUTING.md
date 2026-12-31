@@ -20,6 +20,10 @@ pnpm tauri dev
 
 The UI uses React, [shadcn/ui](https://ui.shadcn.com) and [Tailwind CSS](https://tailwindcss.com). The native part in `src-tauri` handles sign-in, the keyring, requests to ERPNext and the desktop integration.
 
+## Texts and languages
+
+German texts in the code are the keys. Wrap them in `t('…')` and add the English text to `src/en.ts`. Errors stay German where they are thrown and are translated when they are shown. A unit test fails if an English text is missing.
+
 ## Tests
 
 ```sh
@@ -56,4 +60,4 @@ This part is for maintainers. Every push to `develop` or `main` runs [semantic-r
 - `develop` publishes betas, such as `0.2.0-beta.1`.
 - `main` publishes stable versions, such as `0.2.0`, and is merged back into `develop` automatically.
 
-For a stable release, merge `develop` into `main` through a pull request. The workflow updates all version numbers and `CHANGELOG.md`, creates the GitHub release and attaches the Windows installer and the Android APK. Do not change versions by hand. If the job **Merge main into develop** fails on a conflict, merge `main` into `develop` manually.
+For a stable release, merge `develop` into `main` through a pull request. The workflow updates all version numbers and `CHANGELOG.md`, creates the GitHub release and attaches the Windows installer, the macOS disk image and the Android APK. Do not change versions by hand. If the job **Merge main into develop** fails on a conflict, merge `main` into `develop` manually.

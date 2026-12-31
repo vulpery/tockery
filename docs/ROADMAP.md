@@ -6,9 +6,9 @@ This is a list of ideas, not a schedule. Open an [issue](https://github.com/vulp
 
 ## Next
 
-- English user interface
 - Linux builds in releases
 - Automatic updates
+- Signed Windows installer and notarized macOS app
 - Reminder for forgotten or unusually long timers
 - Idle detection that asks whether to keep the time
 

@@ -343,8 +343,15 @@ pub fn run() {
             #[cfg(desktop)]
             desktop::show_mini
         ])
-        .run(tauri::generate_context!())
-        .expect("Tockery konnte nicht gestartet werden");
+        .build(tauri::generate_context!())
+        .expect("Tockery could not be started")
+        .run(|_app, _event| {
+            // A click on the Dock icon brings back the window that closing only hides.
+            #[cfg(target_os = "macos")]
+            if let tauri::RunEvent::Reopen { .. } = _event {
+                desktop::show_main(_app);
+            }
+        });
 }
 
 #[cfg(test)]
