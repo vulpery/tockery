@@ -2,14 +2,15 @@ import { Alert, AlertDescription } from '@/components/ui/alert';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog';
 import { Label } from '@/components/ui/label';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
-import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { useState, type FormEvent, type ReactNode } from 'react';
 import { errorText, saveEntry, stopTimer, toggleProjectFavorite, type Times } from '../actions';
 import { dateInput, dayKey, duration, type AppState, type Entry, type Fields } from '../model';
 import { ActivitySelect, ProjectPicker } from './ProjectPicker';
+import { DateField } from './DateField';
 import { SuggestField } from './SuggestField';
 import { TaskPicker } from './TaskPicker';
+import { TimeField } from './TimeField';
 
 function Modal({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
   return <Dialog open onOpenChange={open => { if (!open) onClose(); }}>
@@ -30,7 +31,7 @@ export function resolveTimes(date: string, from: string, to: string, original?: 
   const start = sameDay && clock(original.start) === from ? original.start : parse(from);
   if (sameDay && clock(original.end) === to) return { start, end: original.end };
   let end = parse(to);
-  if (Number.isNaN(start) || Number.isNaN(end)) throw new Error('Bitte Datum als JJJJ-MM-TT und Zeiten als HH:MM angeben.');
+  if (Number.isNaN(start) || Number.isNaN(end)) throw new Error('Bitte Zeiten wie 9:30 oder 930 angeben.');
   if (from === to) throw new Error('Das Ende muss nach dem Beginn liegen.');
   if (end <= start) { const next = new Date(end); next.setDate(next.getDate() + 1); end = next.getTime(); }
   return { start, end };
@@ -71,9 +72,9 @@ export function EntryDialog({ state, request, onClose, onSaved }: { state: AppSt
       <TaskPicker state={state} project={fields.project} value={fields.task} onChange={task => setFields({ ...fields, task })} />
     </div>}
     <div className="grid3">
-      <div><Label htmlFor="f-date">Datum</Label><Input id="f-date" type="date" required max={dayKey(Date.now())} value={date} onChange={e => setDate(e.target.value)} /></div>
-      <div><Label htmlFor="f-from">Von</Label><Input id="f-from" type="time" required placeholder="HH:MM" value={from} onChange={e => setFrom(e.target.value)} /></div>
-      <div><Label htmlFor="f-to">Bis</Label><Input id="f-to" type="time" required placeholder="HH:MM" value={to} onChange={e => setTo(e.target.value)} /></div>
+      <div><Label htmlFor="f-date">Datum</Label><DateField id="f-date" value={date} onChange={setDate} /></div>
+      <div><Label htmlFor="f-from">Von</Label><TimeField id="f-from" label="Von" value={from} onChange={setFrom} /></div>
+      <div><Label htmlFor="f-to">Bis</Label><TimeField id="f-to" label="Bis" value={to} onChange={setTo} /></div>
     </div>
     {error && <Alert variant="destructive" className="my-3"><AlertDescription>{error}</AlertDescription></Alert>}
     <footer><span className="muted">{length && `Dauer ${length}`}</span><Button variant="outline" type="button" onClick={onClose}>Abbrechen</Button><Button variant="default" disabled={busy}>{request.kind === 'timer' && request.next ? 'Speichern und wechseln' : 'Speichern'}</Button></footer>
