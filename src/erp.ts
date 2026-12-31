@@ -59,7 +59,7 @@ export function monthNote(entry: Pick<Entry, 'project' | 'start'>, timezone: str
 }
 // The note is a rich text field, so users may have added markup or text around the marker.
 const monthOf = (note?: string | null) => /TockeryMonth:\d{4}-\d{2}\|[^\s<]*/.exec(note ?? '')?.[0];
-/** Recognizes the row of an entry whose upload was not confirmed. ERPNext rejects overlapping rows of one employee. */
+/** Recognizes the row of an entry whose upload was not confirmed. */
 function isRowOf(row: Row, entry: Entry, timezone: string): boolean {
   if (!row.from_time || !row.to_time) return false;
   const content = { project: entry.project, activity_type: entry.activity, from_time: toServerTime(entry.start, timezone), to_time: toServerTime(entry.end, timezone) };
@@ -86,6 +86,17 @@ async function replaceFromDoc(entry: Entry, doc: Timesheet, timezone: string, ro
   await store.update(s => ({ ...s, entries: s.entries
     .filter(e => e.id === entry.id || !(e.scope === entry.scope && e.remote?.name === doc.name && e.remote.row === row.name))
     .map(e => e.id === entry.id ? remoteEntry(doc, row, entry.scope, timezone, entry.id) : e) }));
+}
+/** Finds the row of an entry. ERPNext may allow equal rows, so rows of other local entries are left out. */
+function ownRow(doc: Timesheet, entry: Entry, timezone: string): Row | undefined {
+  const exact = (row: Row, e: Entry) => isRowOf(row, { ...e, status: 'pending' }, timezone);
+  const others = store.get().entries.filter(e => e.id !== entry.id && e.scope === entry.scope);
+  const free = doc.time_logs.filter(row => isRowOf(row, entry, timezone) && !others.some(e => e.remote
+    ? e.remote.name === doc.name && e.remote.row === row.name
+    : e.status === 'uncertain' && exact(row, e) && !(entry.status === 'uncertain' && exact(row, entry))));
+  const same = free.find(row => exact(row, entry));
+  if (!same && free.length > 1) throw new Error('Übertragung unklar: Mehrere passende Zeitzeilen gefunden. Bitte in ERPNext prüfen.');
+  return same ?? free[0];
 }
 type Context = { connection: Connection; profile: Profile; timezone: string; api: Transport };
 export const isGone = (error: unknown) => /ERPNext HTTP 404|DoesNotExistError/.test(String(error));
@@ -139,7 +150,8 @@ async function findUploaded({ connection, profile, timezone, api }: Context, ent
   const matches: Uploaded[] = [];
   for (const { name } of found) {
     const doc = await getDoc(connection, name, api);
-    matches.push(...doc.time_logs.filter(row => isRowOf(row, entry, timezone)).map(row => ({ doc, row: row.name })));
+    const row = ownRow(doc, entry, timezone);
+    if (row) matches.push({ doc, row: row.name });
   }
   if (matches.length > 1) throw new Error('Übertragung unklar: Mehrere passende Zeitzeilen gefunden. Bitte in ERPNext prüfen.');
   return matches[0] ?? null;
@@ -169,7 +181,7 @@ async function addToMonth(ctx: Context, entry: Entry): Promise<Uploaded> {
       if (start) await store.update(s => ({ ...s, workflowStart: { ...s.workflowStart, [scopeOf(s)]: start } }));
       return { doc: created, row: created.time_logs[0].name };
     }
-    const present = doc.time_logs.find(r => isRowOf(r, entry, timezone));
+    const present = ownRow(doc, entry, timezone);
     if (present) return { doc, row: present.name };
     const known = new Set(doc.time_logs.map(r => r.name));
     await markUncertain(entry);
@@ -214,7 +226,7 @@ async function move(ctx: Context, entry: Entry): Promise<void> {
   // Reject times ERPNext cannot store before the old row is removed.
   const target = rowPayload(entry, ctx.timezone);
   await store.update(s => ({ ...s, entries: s.entries.map(e => e.id === entry.id ? { ...e, moving: true } : e) }));
-  // Remove first: ERPNext rejects overlapping rows. The local entry keeps the data until the new row is confirmed.
+  // Remove first: ERPNext may reject overlapping rows. The local entry keeps the data until the new row is confirmed.
   try { await removeRow(ctx, entry); }
   catch (error) {
     const found = /PermissionError/.test(String(error)) ? await loadRow(ctx, entry) : null;
@@ -260,7 +272,7 @@ export async function importDoc(ctx: Context, doc: Timesheet): Promise<void> {
     const existing = s.entries.filter(e => e.scope === scope && e.remote?.name === doc.name);
     const imported = doc.time_logs.filter(row => row.from_time && row.to_time && !openTimerRow(doc, row)
       // Still awaiting its own confirmation; the next sync links it.
-      && !s.entries.some(e => e.scope === scope && !e.remote && isRowOf(row, e, ctx.timezone))).map(row => {
+      && (existing.some(e => e.remote!.row === row.name) || !s.entries.some(e => e.scope === scope && !e.remote && isRowOf(row, e, ctx.timezone)))).map(row => {
       const prior = existing.find(e => e.remote!.row === row.name);
       if (prior && prior.status !== 'synced') return prior;
       const entry = remoteEntry(doc, row, scope, ctx.timezone, prior?.id ?? `${doc.name}/${row.name}`);

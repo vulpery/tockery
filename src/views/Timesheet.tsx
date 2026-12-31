@@ -47,6 +47,7 @@ export function Timesheet(props: ViewProps) {
   const today = serverMonth(Date.now(), state.timezone);
   const [month, setMonth] = useState(today);
   const [wanted, setWanted] = useState<string | null>(null);
+  const last = serverMonth(Math.max(Date.now(), ...entriesOf(state).map(e => e.start)), state.timezone);
   const projects = monthProjects(state, month);
   const project = projects.find(p => p.id === wanted)?.id ?? projects[0]?.id;
   const name = (id: string) => state.projects.find(p => p.id === id)?.name ?? (id || t('Ohne Projekt'));
@@ -63,7 +64,7 @@ export function Timesheet(props: ViewProps) {
     <header className="bar">
       <Button variant="ghost" size="icon-sm" className="icon" aria-label={t('Vorheriger Monat')} onClick={() => setMonth(shiftMonth(month, -1))}><ChevronLeft size={18} /></Button>
       <h1>{title}</h1>
-      <Button variant="ghost" size="icon-sm" className="icon" aria-label={t('Nächster Monat')} disabled={month >= today} onClick={() => setMonth(shiftMonth(month, 1))}><ChevronRight size={18} /></Button>
+      <Button variant="ghost" size="icon-sm" className="icon" aria-label={t('Nächster Monat')} disabled={month >= last} onClick={() => setMonth(shiftMonth(month, 1))}><ChevronRight size={18} /></Button>
       <span className="sum">{duration(billed(entries))} <small>{t('Std.')}</small></span>
     </header>
     {incomplete && <p className="muted">{t('Tockery lädt Zeiten der letzten 90 Tage. Ältere Einträge können hier fehlen.')}</p>}

@@ -6,7 +6,7 @@ import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { useState, type FormEvent, type ReactNode } from 'react';
 import { errorText, saveEntry, stopTimer, toggleProjectFavorite, type Times } from '../actions';
-import { dateInput, dayKey, duration, type AppState, type Entry, type Fields } from '../model';
+import { CLOCK_TOLERANCE, dateInput, dayKey, duration, entriesOf, overlapping, type AppState, type Entry, type Fields } from '../model';
 import { ActivitySelect, ProjectPicker } from './ProjectPicker';
 import { DateField } from './DateField';
 import { SuggestField } from './SuggestField';
@@ -39,6 +39,19 @@ export function resolveTimes(date: string, from: string, to: string, original?: 
   return { start, end };
 }
 
+/** Unusual times are allowed, but often a typo. */
+function timeHints(state: AppState, request: FormRequest, times: Times): string[] {
+  const now = Date.now(), hints: string[] = [];
+  const others = overlapping(entriesOf(state), times, request.kind === 'edit' ? request.entry.id : undefined);
+  const names = others.slice(0, 2).map(e => `„${e.description || e.activity}“ (${clock(e.start)} – ${clock(e.end)})`).join(', ');
+  if (others.length > 2) hints.push(t('Überschneidet sich mit {names} und {count} weiteren.', { names, count: others.length - 2 }));
+  else if (others.length) hints.push(t('Überschneidet sich mit {names}.', { names }));
+  if (request.kind !== 'timer' && state.timer && times.end > state.timer.start && times.start < now) hints.push(t('Überschneidet sich mit dem laufenden Timer.'));
+  if (times.end > now + CLOCK_TOLERANCE) hints.push(t('Liegt in der Zukunft.'));
+  if (hints.length && state.connection) hints.push(t('ERPNext kann das je nach Einstellung ablehnen.'));
+  return hints;
+}
+
 export function EntryDialog({ state, request, onClose, onSaved }: { state: AppState; request: FormRequest; onClose: () => void; onSaved: () => void }) {
   const original = request.kind === 'edit' ? request.entry : request.times;
   const source = request.kind === 'edit' ? request.entry : request.kind === 'timer' ? request.fields : { ...state.draft, description: '' };
@@ -48,8 +61,8 @@ export function EntryDialog({ state, request, onClose, onSaved }: { state: AppSt
   const [to, setTo] = useState(original ? clock(original.end) : '');
   const [error, setError] = useState(request.kind === 'timer' ? request.reason : '');
   const [busy, setBusy] = useState(false);
-  let length = '';
-  try { const t = resolveTimes(date, from, to, original); length = duration(t.end - t.start); } catch { /* incomplete input */ }
+  let length = '', hints: string[] = [];
+  try { const times = resolveTimes(date, from, to, original); length = duration(times.end - times.start); hints = timeHints(state, request, times); } catch { /* incomplete input */ }
 
   async function submit(e: FormEvent) {
     e.preventDefault(); setBusy(true);
@@ -78,6 +91,7 @@ export function EntryDialog({ state, request, onClose, onSaved }: { state: AppSt
       <div><Label htmlFor="f-from">{t('Von')}</Label><TimeField id="f-from" label={t('Von')} value={from} onChange={setFrom} /></div>
       <div><Label htmlFor="f-to">{t('Bis')}</Label><TimeField id="f-to" label={t('Bis')} value={to} onChange={setTo} /></div>
     </div>
+    <div role="status">{hints.length > 0 && <Alert className="my-3"><AlertDescription>{hints.join(' ')}</AlertDescription></Alert>}</div>
     {error && <Alert variant="destructive" className="my-3"><AlertDescription>{error}</AlertDescription></Alert>}
     <footer><span className="muted">{length && t('Dauer {length}', { length })}</span><Button variant="outline" type="button" onClick={onClose}>{t('Abbrechen')}</Button><Button variant="default" disabled={busy}>{request.kind === 'timer' && request.next ? t('Speichern und wechseln') : t('Speichern')}</Button></footer>
   </form></Modal>;

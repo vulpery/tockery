@@ -9,7 +9,7 @@ import { dayKey, shiftDay } from '../model';
 
 const noon = (day: string) => new Date(`${day}T12:00:00`);
 
-/** Picks a day up to today. */
+/** Picks a day. */
 export function DateField({ id, value, onChange }: { id: string; value: string; onChange: (day: string) => void }) {
   const [open, setOpen] = useState(false);
   const today = dayKey(Date.now());
@@ -23,7 +23,7 @@ export function DateField({ id, value, onChange }: { id: string; value: string; 
       <div className="flex gap-2 border-b p-3">{[[t('Heute'), today], [t('Gestern'), shiftDay(today, -1)]].map(([label, day]) =>
         <Button key={label} type="button" size="sm" variant={value === day ? 'default' : 'outline'} className="flex-1" onClick={() => pick(day)}>{label}</Button>)}</div>
       <Calendar mode="single" required locale={german() ? de : enGB} autoFocus className="[--cell-size:--spacing(9)] pointer-coarse:[--cell-size:--spacing(11)]"
-        selected={noon(value)} defaultMonth={noon(value)} today={noon(today)} endMonth={noon(today)} disabled={{ after: noon(today) }} onSelect={date => pick(dayKey(date))} />
+        selected={noon(value)} defaultMonth={noon(value)} today={noon(today)} onSelect={date => pick(dayKey(date))} />
     </PopoverContent>
   </Popover>;
 }

@@ -120,6 +120,26 @@ test('a lost append response is recovered by its row', async () => {
   expect(sheets()[0].time_logs).toHaveLength(2);
   expect(entries().map(e => e.status)).toEqual(['synced', 'synced']);
 });
+test('equal entries keep their own rows, also after a lost response', async () => {
+  await add(dec); await syncWorkspace(api);
+  await add(dec); await syncWorkspace(api);
+  expect(sheets()[0].time_logs).toHaveLength(2);
+  await add(dec); await add(dec);
+  loseResponse = true;
+  await syncWorkspace(api);
+  expect(entries()).toHaveLength(4);
+  await syncWorkspace(api);
+  expect(sheets()[0].time_logs).toHaveLength(4);
+  expect(entries().map(e => e.status)).toEqual(['synced', 'synced', 'synced', 'synced']);
+  expect(new Set(entries().map(e => e.remote!.row)).size).toBe(4);
+});
+test('an equal entry that ERPNext rejects stays next to the uploaded one', async () => {
+  await add(dec); await syncWorkspace(api);
+  await add(dec);
+  before = () => { throw 'ERPNext HTTP 417 (OverlapError): Überschneidung'; };
+  await syncWorkspace(api);
+  expect(entries().map(e => e.status).sort()).toEqual(['pending', 'synced']);
+});
 test('edits its row despite foreign changes but detects changes to the same row', async () => {
   await add(dec); await syncWorkspace(api);
   const { id } = entries()[0];
